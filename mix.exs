@@ -9,6 +9,7 @@ defmodule Minesweeper.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       aliases: aliases(),
       deps: project_dependencies(),
+      listeners: [Phoenix.CodeReloader],
       start_permanent: Mix.env() == :prod,
       test_coverage: [tool: ExCoveralls]
     ]
