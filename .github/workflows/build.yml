@@ -80,6 +80,19 @@ jobs:
         run: |
           npm ci
 
+      # https://github.com/actions/cache
+      - name: Cache Elm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.elm
+          key: ${{ runner.os }}-elm-${{ hashFiles('assets/elm.json') }}
+          restore-keys: |
+            ${{ runner.os }}-elm-
+
+      - name: Build the frontend
+        run: |
+          npm run build
+
       - name: Compile the application
         run: |
           mix compile
