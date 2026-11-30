@@ -5,20 +5,25 @@ defmodule Minesweeper.MixProject do
     [
       app: :minesweeper,
       version: "2.0.2",
-      elixir: "~> 1.14",
+      elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       aliases: aliases(),
       deps: project_dependencies(),
-      preferred_cli_env: [
+      start_permanent: Mix.env() == :prod,
+      test_coverage: [tool: ExCoveralls]
+    ]
+  end
+
+  def cli do
+    [
+      preferred_envs: [
         coveralls: :test,
         "coveralls.detail": :test,
         "coveralls.post": :test,
         "coveralls.html": :test,
         "reset.test": :test,
         "test.watch": :test
-      ],
-      start_permanent: Mix.env() == :prod,
-      test_coverage: [tool: ExCoveralls]
+      ]
     ]
   end
 
@@ -38,22 +43,22 @@ defmodule Minesweeper.MixProject do
 
   defp project_dependencies do
     [
-      {:phoenix, "~> 1.7"},
-      {:phoenix_ecto, "~> 4.6"},
+      {:phoenix, "~> 1.8"},
+      {:phoenix_ecto, "~> 4.7"},
       {:phoenix_html_helpers, "~> 1.0"},
-      {:ecto_sql, "~> 3.12"},
-      {:postgrex, "~> 0.19.2"},
-      {:phoenix_html, "~> 4.1"},
-      {:phoenix_live_view, "~> 1.0"},
+      {:ecto_sql, "~> 3.15"},
+      {:postgrex, "~> 0.23"},
+      {:phoenix_html, "~> 4.4"},
+      {:phoenix_live_view, "~> 1.2"},
       {:jason, "~> 1.4"},
-      {:plug_cowboy, "~> 2.7"},
+      {:plug_cowboy, "~> 2.9"},
       # Development dependencies
-      {:phoenix_live_reload, "~> 1.5", only: :dev},
+      {:phoenix_live_reload, "~> 1.7", only: :dev},
       # Test dependencies
-      {:assert_html, "~> 0.1.4", only: :test},
-      {:excoveralls, "~> 0.18.3", only: :test},
+      {:assert_html, "~> 0.2.3", only: :test},
+      {:excoveralls, "~> 0.18.5", only: :test},
       {:ex_machina, "~> 2.8", only: :test},
-      {:mix_test_watch, "~> 1.2", only: :test, runtime: false}
+      {:mix_test_watch, "~> 1.4", only: :test, runtime: false}
     ]
   end
 

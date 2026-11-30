@@ -18,7 +18,6 @@ defmodule MinesweeperWeb.ConnCase do
   use ExUnit.CaseTemplate
 
   alias Minesweeper.Repo
-  alias Phoenix.HTML
 
   import Ecto.Query, only: [from: 2]
 
@@ -59,10 +58,6 @@ defmodule MinesweeperWeb.ConnCase do
              all_schemas() |> Enum.reduce(%{}, fn schema, acc -> Map.put(acc, schema, 0) end),
              expected_counts
            ) == count_database_records()
-  end
-
-  def escape_html(value) when is_binary(value) do
-    value |> HTML.html_escape() |> HTML.safe_to_string()
   end
 
   defp count_database_records() do

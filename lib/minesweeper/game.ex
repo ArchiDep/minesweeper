@@ -68,7 +68,7 @@ defmodule Minesweeper.Game do
     col <= width && row <= height
   end
 
-  def shallow(game) do
+  def shallow(%__MODULE__{} = game) do
     %__MODULE__{game | moves: %__MODULE__{}.moves}
   end
 

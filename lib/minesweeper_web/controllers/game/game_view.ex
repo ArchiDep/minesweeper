@@ -46,7 +46,7 @@ defmodule MinesweeperWeb.Game.GameView do
     } = game
 
     {serialized_moves, _} =
-      Enum.reduce(moves, {[], []}, fn move, {acc, uncovered} ->
+      Enum.reduce(moves, {[], []}, fn %Move{} = move, {acc, uncovered} ->
         case Rules.uncover(move.position, bombs, uncovered, {width, height}) do
           {:ok, :loss} ->
             {acc ++ [move], uncovered}

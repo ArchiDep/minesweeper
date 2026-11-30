@@ -73,7 +73,7 @@ defmodule Minesweeper.GameServer do
     %Game{bombs: bombs, moves: moves, width: width, height: height} = game
 
     {enriched_moves, all_uncovered} =
-      Enum.reduce(moves, {[], []}, fn move, {moves, acc} ->
+      Enum.reduce(moves, {[], []}, fn %Move{} = move, {moves, acc} ->
         {:ok, {:ongoing, uncovered}} = Rules.uncover(move.position, bombs, acc, {width, height})
 
         {moves ++ [%Move{move | uncovered: uncovered}],
