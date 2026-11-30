@@ -193,7 +193,7 @@ the application running.
 * Build the frontend in production mode:
 
   ```bash
-  $> MIX_ENV=prod mix do frontend.build, phx.digest
+  $> MIX_ENV=prod mix do frontend.build + phx.digest
   ```
 
   Your reverse proxy can serve the compiled assets out of the `priv/static`
@@ -236,13 +236,13 @@ following commands in the application's directory:
 
 ```bash
 # Update backend & frontend dependencies
-$> mix do deps.get, frontend.update
+$> mix do deps.get + frontend.update
 
 # Apply any pending database migrations
 $> MIX_ENV=prod mix ecto.migrate
 
 # Rebuild the frontend in production mode and reassemble the Mix release
-$> MIX_ENV=prod mix do frontend.build, phx.digest, release --overwrite
+$> MIX_ENV=prod mix do frontend.build + phx.digest + release --overwrite
 ```
 
 You may then restart the application.

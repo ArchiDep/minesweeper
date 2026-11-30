@@ -22,7 +22,6 @@ defmodule MinesweeperWeb do
   def controller do
     quote do
       use Phoenix.Controller,
-        namespace: MinesweeperWeb,
         formats: [html: "View", json: "View"],
         layouts: [html: MinesweeperWeb.Layout.LayoutView]
 

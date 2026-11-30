@@ -21,7 +21,7 @@ defmodule Minesweeper do
     Multi.new()
     |> Multi.insert(:game, Game.new(params), returning: [:id])
     |> Multi.insert(:first_move, fn %{game: game} -> Move.first(game.first_move, game) end)
-    |> Repo.transaction()
+    |> Repo.transact()
   end
 
   def find_game(id) when is_binary(id) do

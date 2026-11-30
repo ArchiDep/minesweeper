@@ -91,7 +91,7 @@ defmodule Minesweeper.GameServer do
       build_move(game, position, uncovered),
       returning: [:id]
     )
-    |> Repo.transaction()
+    |> Repo.transact()
   end
 
   defp persist_move(game, position, {:win, uncovered}) do
@@ -102,7 +102,7 @@ defmodule Minesweeper.GameServer do
       fn %{game: updated_game} -> build_move(updated_game, position, uncovered) end,
       returning: [:id]
     )
-    |> Repo.transaction()
+    |> Repo.transact()
   end
 
   defp persist_move(game, position, :loss) do
@@ -113,7 +113,7 @@ defmodule Minesweeper.GameServer do
       fn %{game: game} -> build_move(game, position) end,
       returning: [:id]
     )
-    |> Repo.transaction()
+    |> Repo.transact()
   end
 
   defp build_move(game, position, uncovered \\ nil) do
