@@ -28,8 +28,7 @@ compiles to JavaScript.
 
 To run the application, you will need:
 
-* [PostgreSQL][postgresql] 15-19 and a database with the [uuid-ossp
-  extension][postgresql-uuid-ossp]
+* [PostgreSQL][postgresql] 15-19
 
 Additionally, to compile the backend and frontend, you will need:
 
@@ -59,12 +58,6 @@ Additionally, to compile the backend and frontend, you will need:
 
   ```bash
   $> sudo -u postgres createdb --owner minesweeper minesweeper
-  ```
-* Create the [uuid-ossp extension][postgresql-uuid-ossp] in the `minesweeper`
-  database:
-
-  ```bash
-  $> sudo -u postgres psql -c 'CREATE EXTENSION "uuid-ossp";' minesweeper
   ```
 * Clone the repository:
 
@@ -139,12 +132,6 @@ suite][automated-tests]:
 
   ```bash
   $> sudo -u postgres createdb --owner minesweeper minesweeper-test
-  ```
-* Create the [uuid-ossp extension][postgresql-uuid-ossp] in the
-  `minesweeper-test` database:
-
-  ```bash
-  $> sudo -u postgres psql -c 'CREATE EXTENSION "uuid-ossp";' minesweeper-test
   ```
 * Compile the application in test mode (*this might take a while the first
   time*):
@@ -299,5 +286,4 @@ corresponding parameters from the configuration file.
 [npm]: https://www.npmjs.com
 [phoenix]: https://www.phoenixframework.org
 [postgresql]: https://www.postgresql.org
-[postgresql-uuid-ossp]: https://www.postgresql.org/docs/current/uuid-ossp.html
 [systemd]: https://en.wikipedia.org/wiki/Systemd

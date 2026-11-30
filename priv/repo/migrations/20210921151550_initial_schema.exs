@@ -2,11 +2,10 @@ defmodule Minesweeper.Repo.Migrations.InitialSchema do
   use Ecto.Migration
 
   def change do
-    execute("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";", "DROP EXTENSION \"uuid-ossp\";")
     execute("CREATE TYPE game_state AS ENUM ('ongoing', 'win', 'loss');", "DROP TYPE game_state;")
 
     create table("games", primary_key: false) do
-      add :id, :uuid, primary_key: true, default: fragment("uuid_generate_v4()")
+      add :id, :uuid, primary_key: true, default: fragment("gen_random_uuid()")
       add :width, :integer, null: false
       add :height, :integer, null: false
       add :state, :game_state, null: false
@@ -16,7 +15,7 @@ defmodule Minesweeper.Repo.Migrations.InitialSchema do
     end
 
     create table("moves", primary_key: false) do
-      add :id, :uuid, primary_key: true, default: fragment("uuid_generate_v4()")
+      add :id, :uuid, primary_key: true, default: fragment("gen_random_uuid()")
       add :position, {:array, :integer}, null: false
 
       add :game_id,
