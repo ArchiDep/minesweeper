@@ -6,9 +6,15 @@ import { Elm } from '../elm/Main.elm';
 const storageKey = 'minesweeper';
 
 const node = document.getElementById('minesweeper');
+// Elm has no time zone database, so the offset of the browser's time zone at
+// the time of each game (which depends on daylight saving time) is added here,
+// for the game to be displayed in local time.
 const previousGames = JSON.parse(
   document.getElementById('previous-games-data')?.textContent ?? '[]'
-);
+).map(game => ({
+  ...game,
+  utc_offset: -new Date(game.updated_at).getTimezoneOffset()
+}));
 
 const app = Elm.Main.init({
   node,

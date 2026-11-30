@@ -71,6 +71,9 @@ type alias PreviousGame =
     , numberOfBombs : Int
     , numberOfMoves : Int
     , updatedAt : Time.Posix
+
+    -- The offset of the browser's time zone at that time, in minutes.
+    , utcOffset : Int
     }
 
 
@@ -490,13 +493,14 @@ flagsDecoder =
         )
         (D.field "previousGames"
             (D.list
-                (D.map6 PreviousGame
+                (D.map7 PreviousGame
                     (D.field "width" D.int)
                     (D.field "height" D.int)
                     (D.field "state" stateDecoder)
                     (D.field "number_of_bombs" D.int)
                     (D.field "number_of_moves" D.int)
                     (D.field "updated_at" Iso8601.decoder)
+                    (D.oneOf [ D.field "utc_offset" D.int, D.succeed 0 ])
                 )
             )
         )
@@ -570,6 +574,9 @@ viewPreviousGames games =
 viewPreviousGame : PreviousGame -> Html Msg
 viewPreviousGame game =
     let
+        zone =
+            Time.customZone game.utcOffset []
+
         outcome =
             case game.state of
                 Won ->
@@ -589,9 +596,9 @@ viewPreviousGame game =
                 ++ " game"
                 ++ outcome
                 ++ " at "
-                ++ formatTime game.updatedAt
+                ++ formatTime zone game.updatedAt
                 ++ " on "
-                ++ formatDate game.updatedAt
+                ++ formatDate zone game.updatedAt
             )
         ]
 
@@ -724,22 +731,22 @@ pad2 value =
     String.padLeft 2 '0' (String.fromInt value)
 
 
-{-| Formats a time as "14:05", in UTC like the server-rendered list it replaces.
+{-| Formats a time as "14:05".
 -}
-formatTime : Time.Posix -> String
-formatTime time =
-    pad2 (Time.toHour Time.utc time) ++ ":" ++ pad2 (Time.toMinute Time.utc time)
+formatTime : Time.Zone -> Time.Posix -> String
+formatTime zone time =
+    pad2 (Time.toHour zone time) ++ ":" ++ pad2 (Time.toMinute zone time)
 
 
-{-| Formats a date as "November 30, 2026", in UTC.
+{-| Formats a date as "November 30, 2026".
 -}
-formatDate : Time.Posix -> String
-formatDate time =
-    monthName (Time.toMonth Time.utc time)
+formatDate : Time.Zone -> Time.Posix -> String
+formatDate zone time =
+    monthName (Time.toMonth zone time)
         ++ " "
-        ++ String.fromInt (Time.toDay Time.utc time)
+        ++ String.fromInt (Time.toDay zone time)
         ++ ", "
-        ++ String.fromInt (Time.toYear Time.utc time)
+        ++ String.fromInt (Time.toYear zone time)
 
 
 monthName : Time.Month -> String
