@@ -5,23 +5,32 @@ import { Elm } from '../elm/Main.elm';
 
 const storageKey = 'minesweeper';
 
+// The script is also loaded by pages without the game, such as error pages.
 const node = document.getElementById('minesweeper');
-// Elm has no time zone database, so the offset of the browser's time zone at
-// the time of each game (which depends on daylight saving time) is added here,
-// for the game to be displayed in local time.
-const previousGames = JSON.parse(
-  document.getElementById('previous-games-data')?.textContent ?? '[]'
-).map(game => ({
-  ...game,
-  utc_offset: -new Date(game.updated_at).getTimezoneOffset()
-}));
+if (node) {
+  startGame(node);
+}
 
-const app = Elm.Main.init({
-  node,
-  flags: { stored: readStoredGame(), previousGames }
-});
+function startGame(node) {
+  // Elm has no time zone database, so the offset of the browser's time zone at
+  // the time of each game (which depends on daylight saving time) is added
+  // here, for the game to be displayed in local time.
+  const previousGames = JSON.parse(
+    document.getElementById('previous-games-data')?.textContent ?? '[]'
+  ).map(game => ({
+    ...game,
+    utc_offset: -new Date(game.updated_at).getTimezoneOffset()
+  }));
 
-app.ports.saveGame.subscribe(game => {
+  const app = Elm.Main.init({
+    node,
+    flags: { stored: readStoredGame(), previousGames }
+  });
+
+  app.ports.saveGame.subscribe(saveGame);
+}
+
+function saveGame(game) {
   try {
     if (game === null) {
       localStorage.removeItem(storageKey);
@@ -31,7 +40,7 @@ app.ports.saveGame.subscribe(game => {
   } catch (err) {
     console.warn('Could not save the game in local storage', err);
   }
-});
+}
 
 function readStoredGame() {
   try {
