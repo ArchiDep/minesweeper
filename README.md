@@ -34,7 +34,7 @@ To run the application, you will need:
 Additionally, to compile the backend and frontend, you will need:
 
 * [Elixir][elixir] 1.20.x with [Erlang/OTP][erlang] 29
-* [Node.js][node] 18, 20 or 22
+* [Node.js][node] 26
 
 
 
