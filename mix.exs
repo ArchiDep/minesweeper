@@ -58,6 +58,7 @@ defmodule Minesweeper.MixProject do
       {:assert_html, "~> 0.2.3", only: :test},
       {:excoveralls, "~> 0.18.5", only: :test},
       {:ex_machina, "~> 2.8", only: :test},
+      {:lazy_html, "~> 0.1.16", only: :test},
       {:mix_test_watch, "~> 1.4", only: :test, runtime: false}
     ]
   end

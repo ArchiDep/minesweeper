@@ -1,4 +1,5 @@
 # https://git-scm.com/docs/gitignore
+/assets/elm-stuff/
 /assets/node_modules/
 /_build/
 /config/local.exs

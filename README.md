@@ -2,7 +2,8 @@
 
 A [minesweeper][minesweeper] web application. The backend has been developed
 with the [Phoenix web framework][phoenix] written in [Elixir][elixir]. The
-frontend has been developed with the [Alpine.js JavaScript framework][alpinejs].
+frontend has been developed in [Elm][elm-lang], a functional language that
+compiles to JavaScript.
 
 [![build](https://github.com/MediaComem/minesweeper/actions/workflows/build.yml/badge.svg)](https://github.com/MediaComem/minesweeper/actions/workflows/build.yml)
 [![license](https://img.shields.io/github/license/MediaComem/minesweeper)](https://opensource.org/licenses/MIT)
@@ -288,9 +289,9 @@ corresponding parameters from the configuration file.
 
 
 
-[alpinejs]: https://alpinejs.dev
 [automated-tests]: https://en.wikipedia.org/wiki/Test_automation
 [elixir]: https://elixir-lang.org
+[elm-lang]: https://elm-lang.org
 [erlang]: https://www.erlang.org
 [minesweeper]: https://en.wikipedia.org/wiki/Minesweeper_(video_game)
 [mix-release]: https://hexdocs.pm/mix/1.12/Mix.Tasks.Release.html

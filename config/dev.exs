@@ -8,17 +8,15 @@ config :minesweeper, Minesweeper.Repo,
 # For development, we disable any cache and enable debugging and code reloading.
 #
 # The watchers configuration can be used to run external watchers to your
-# application. For example, we use it with webpack to recompile .js and .css
-# sources.
+# application. We use it to rebuild the frontend (Elm, JavaScript and CSS) with
+# esbuild when its sources change.
 config :minesweeper, MinesweeperWeb.Endpoint,
   debug_errors: true,
   code_reloader: true,
   check_origin: false,
   watchers: [
     node: [
-      "../node_modules/webpack/bin/webpack.js",
-      "--mode",
-      "development",
+      "build.mjs",
       "--watch",
       cd: Path.expand("../assets", __DIR__)
     ]
