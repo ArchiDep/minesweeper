@@ -49,6 +49,6 @@ defmodule MinesweeperWeb.HomeControllerTest do
     |> LazyHTML.from_document()
     |> LazyHTML.query("script#previous-games-data")
     |> LazyHTML.text()
-    |> Jason.decode!()
+    |> JSON.decode!()
   end
 end

@@ -34,7 +34,7 @@ defmodule MinesweeperWeb do
 
   def html do
     quote do
-      use Phoenix.Component
+      import Phoenix.Template, only: [embed_templates: 1]
 
       # Import convenience functions from controllers
       import Phoenix.Controller,
@@ -58,9 +58,6 @@ defmodule MinesweeperWeb do
     quote do
       # HTML escaping functionality
       import Phoenix.HTML
-
-      # Shortcut for generating JS commands
-      alias Phoenix.LiveView.JS
 
       # Helpers for error handling
       import MinesweeperWeb.Errors.ErrorsHelpers

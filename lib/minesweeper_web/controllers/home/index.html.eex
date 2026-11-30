@@ -1,3 +1,3 @@
 <!-- The game is rendered by the Elm program (see assets/elm/Main.elm) -->
 <div id="minesweeper"></div>
-<script id="previous-games-data" type="application/json"><%= raw(previous_games_json(@games)) %></script>
+<script id="previous-games-data" type="application/json"><%= previous_games_json(@games) %></script>

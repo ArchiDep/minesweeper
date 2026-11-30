@@ -14,6 +14,7 @@ config :minesweeper, Minesweeper.Repo, url: "ecto://minesweeper@localhost/minesw
 
 # Configure the web endpoint.
 config :minesweeper, MinesweeperWeb.Endpoint,
+  adapter: Bandit.PhoenixAdapter,
   http: [port: 3000],
   pubsub_server: Minesweeper.PubSub,
   render_errors: [view: MinesweeperWeb.Errors.ErrorsView, accepts: ~w(html json), layout: false],
@@ -28,8 +29,9 @@ config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
 
-# Use Jason for JSON parsing in Phoenix.
-config :phoenix, :json_library, Jason
+# Use Elixir's built-in JSON module rather than the Jason library.
+config :phoenix, :json_library, JSON
+config :postgrex, :json_library, JSON
 
 config_dir = Path.dirname(__ENV__.file)
 

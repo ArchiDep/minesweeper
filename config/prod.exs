@@ -13,5 +13,6 @@ config :logger, level: :info
 
 config :minesweeper, MinesweeperWeb.Endpoint,
   http: [
-    transport_options: [socket_opts: [:inet6]]
+    # Listen on all IPv4 and IPv6 addresses.
+    ip: {0, 0, 0, 0, 0, 0, 0, 0}
   ]

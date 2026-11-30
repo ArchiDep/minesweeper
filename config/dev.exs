@@ -27,8 +27,8 @@ config :minesweeper, MinesweeperWeb.Endpoint,
   live_reload: [
     patterns: [
       ~r"priv/static/.*(js|css|png|jpeg|jpg|gif|svg)$",
-      ~r"lib/minesweeper_web/(live|views)/.*(ex)$",
-      ~r"lib/minesweeper_web/templates/.*(eex)$"
+      ~r"lib/minesweeper_web/(controllers|errors|layout)/.*(ex|eex)$",
+      ~r"lib/minesweeper_web/router\.ex$"
     ]
   ]
 

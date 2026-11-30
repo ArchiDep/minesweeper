@@ -46,13 +46,10 @@ defmodule Minesweeper.MixProject do
     [
       {:phoenix, "~> 1.8"},
       {:phoenix_ecto, "~> 4.7"},
-      {:phoenix_html_helpers, "~> 1.0"},
-      {:ecto_sql, "~> 3.15"},
+      {:ecto_sql, "~> 3.14"},
       {:postgrex, "~> 0.23"},
       {:phoenix_html, "~> 4.4"},
-      {:phoenix_live_view, "~> 1.2"},
-      {:jason, "~> 1.4"},
-      {:plug_cowboy, "~> 2.9"},
+      {:bandit, "~> 1.15"},
       # Development dependencies
       {:phoenix_live_reload, "~> 1.7", only: :dev},
       # Test dependencies

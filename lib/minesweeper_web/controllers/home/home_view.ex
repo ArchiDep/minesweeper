@@ -21,6 +21,7 @@ defmodule MinesweeperWeb.Home.HomeView do
         updated_at: game.updated_at
       }
     end)
-    |> Jason.encode!(escape: :html_safe)
+    |> JSON.encode!()
+    |> Phoenix.HTML.json_escape()
   end
 end
