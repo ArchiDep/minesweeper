@@ -17,11 +17,25 @@ defmodule Minesweeper do
   alias Minesweeper.Move
   alias Minesweeper.Repo
 
+  require Logger
+
   def start_game(params) when is_map(params) do
-    Multi.new()
-    |> Multi.insert(:game, Game.new(params), returning: [:id])
-    |> Multi.insert(:first_move, fn %{game: game} -> Move.first(game.first_move, game) end)
-    |> Repo.transact()
+    result =
+      Multi.new()
+      |> Multi.insert(:game, Game.new(params), returning: [:id])
+      |> Multi.insert(:first_move, fn %{game: game} -> Move.first(game.first_move, game) end)
+      |> Repo.transact()
+
+    with {:ok, %{game: game, first_move: first_move}} <- result do
+      Logger.info(
+        "Created game #{game.id} (#{game.width}x#{game.height}, #{length(game.bombs)} bombs) " <>
+          "with first move #{inspect(first_move.position)}"
+      )
+
+      log_game_end(game)
+    end
+
+    result
   end
 
   def find_game(id) when is_binary(id) do
@@ -49,9 +63,18 @@ defmodule Minesweeper do
       when is_binary(id) and is_column(col) and is_row(row) do
     with {:ok, game_id} <- cast_game_id(id),
          :ok <- ensure_game_ongoing(game_id),
-         {:ok, _} <- GameServer.start_link(game_id) do
-      GameServer.play(game_id, position)
+         {:ok, _} <- GameServer.start_link(game_id),
+         {:ok, %Move{} = move} <- GameServer.play(game_id, position) do
+      Logger.info("Played move #{inspect(move.position)} in game #{game_id}")
+      log_game_end(move.game)
+      {:ok, move}
     end
+  end
+
+  defp log_game_end(%Game{state: :ongoing}), do: :ok
+
+  defp log_game_end(%Game{id: id, state: state}) do
+    Logger.info("Game #{id} ended with state #{state}")
   end
 
   defp ensure_game_ongoing(game_id) do

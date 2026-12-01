@@ -20,6 +20,8 @@ defmodule MinesweeperWeb.ConnCase do
   alias Minesweeper.Repo
 
   import Ecto.Query, only: [from: 2]
+  import Minesweeper.TestUtils, only: [assert_logs: 2]
+  import Plug.Conn, only: [get_resp_header: 2]
 
   using do
     quote do
@@ -51,6 +53,24 @@ defmodule MinesweeperWeb.ConnCase do
   def assert_validation_errors(%{"errors" => actual_errors} = body, expected_errors) do
     assert %{body | "errors" => sort_validation_errors(actual_errors)} ==
              %{"code" => "invalid_data", "errors" => sort_validation_errors(expected_errors)}
+  end
+
+  @doc """
+  Asserts that the captured logs are those of one request: the request line
+  (e.g. "POST /api/games"), then the expected application logs, then the
+  response status. Every line must carry the request ID that was sent back to
+  the client in the "x-request-id" header.
+  """
+  def assert_request_logs(conn, logs, request, status, app_logs \\ []) do
+    assert [request_id] = get_resp_header(conn, "x-request-id")
+    prefix = "[info] request_id=#{request_id} "
+
+    response_log = ~r/^#{Regex.escape(prefix)}Sent #{status} in \d+(ms|µs)$/u
+
+    assert_logs(
+      logs,
+      [prefix <> request] ++ Enum.map(app_logs, &(prefix <> &1)) ++ [response_log]
+    )
   end
 
   def assert_database_counts(expected_counts) do

@@ -2,10 +2,12 @@ defmodule MinesweeperWeb.HomeControllerTest do
   use MinesweeperWeb.ConnCase
 
   import Minesweeper.Factory
+  import Minesweeper.TestUtils, only: [capture_logs: 1]
 
   test "GET /", %{conn: conn} do
-    conn = get(conn, "/")
+    {conn, logs} = capture_logs(fn -> get(conn, "/") end)
     body = html_response(conn, 200)
+    assert_request_logs(conn, logs, "GET /", 200)
     assert body =~ "Minesweeper"
     assert previous_games(body) == []
   end
@@ -22,7 +24,8 @@ defmodule MinesweeperWeb.HomeControllerTest do
     won = insert(:game, [width: 4, height: 2, bombs: [[1, 1]], state: :win], returning: [:id])
     insert(:game, state: :ongoing)
 
-    conn = get(conn, "/")
+    {conn, logs} = capture_logs(fn -> get(conn, "/") end)
+    assert_request_logs(conn, logs, "GET /", 200)
 
     assert previous_games(html_response(conn, 200)) |> Enum.sort_by(& &1["width"]) == [
              %{

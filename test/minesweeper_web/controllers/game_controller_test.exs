@@ -11,8 +11,10 @@ defmodule MinesweeperWeb.GameControllerTest do
   import Minesweeper.TestUtils
 
   test "POST /api/games starts a game", %{conn: conn, now: now} do
-    conn =
-      post(conn, "/api/games", width: 30, height: 16, number_of_bombs: 99, first_move: [2, 3])
+    {conn, logs} =
+      capture_logs(fn ->
+        post(conn, "/api/games", width: 30, height: 16, number_of_bombs: 99, first_move: [2, 3])
+      end)
 
     body = json_response(conn, 201)
     assert_database_counts(%{Game => 1, Move => 1})
@@ -25,6 +27,11 @@ defmodule MinesweeperWeb.GameControllerTest do
              ],
              "created_at" => created_at_str
            } = body
+
+    assert_request_logs(conn, logs, "POST /api/games", 201, [
+      "Created game #{id} (30x16, 99 bombs) with first move [2, 3]"
+      | if(state == "win", do: ["Game #{id} ended with state win"], else: [])
+    ])
 
     assert id =~ uuid_regexp()
     assert state == "ongoing" || state == "win"
@@ -100,10 +107,14 @@ defmodule MinesweeperWeb.GameControllerTest do
   end
 
   test "POST /api/games cannot start a game with invalid data", %{conn: conn} do
-    conn = post(conn, "/api/games", height: 0, number_of_bombs: "foo", first_move: [1])
+    {conn, logs} =
+      capture_logs(fn ->
+        post(conn, "/api/games", height: 0, number_of_bombs: "foo", first_move: [1])
+      end)
 
     body = json_response(conn, 422)
     assert_database_counts(%{})
+    assert_request_logs(conn, logs, "POST /api/games", 422)
 
     assert_validation_errors(body, [
       %{"path" => "/width", "message" => "can't be blank"},
@@ -118,10 +129,11 @@ defmodule MinesweeperWeb.GameControllerTest do
     insert(:move, game: game, position: [1, 1])
     assert_database_counts(%{Game => 1, Move => 1})
 
-    conn = get(conn, "/api/games/#{game.id}")
+    {conn, logs} = capture_logs(fn -> get(conn, "/api/games/#{game.id}") end)
 
     body = json_response(conn, 200)
     assert_database_counts(%{Game => 1, Move => 1})
+    assert_request_logs(conn, logs, "GET /api/games/#{game.id}", 200)
 
     assert body == %{
              "id" => game.id,
@@ -147,10 +159,11 @@ defmodule MinesweeperWeb.GameControllerTest do
 
     assert_database_counts(%{Game => 1, Move => 2})
 
-    conn = get(conn, "/api/games/#{game.id}")
+    {conn, logs} = capture_logs(fn -> get(conn, "/api/games/#{game.id}") end)
 
     body = json_response(conn, 200)
     assert_database_counts(%{Game => 1, Move => 2})
+    assert_request_logs(conn, logs, "GET /api/games/#{game.id}", 200)
 
     assert body == %{
              "id" => game.id,
@@ -173,10 +186,11 @@ defmodule MinesweeperWeb.GameControllerTest do
     insert(:move, game: game, position: [3, 3])
     assert_database_counts(%{Game => 1, Move => 2})
 
-    conn = get(conn, "/api/games/#{game.id}")
+    {conn, logs} = capture_logs(fn -> get(conn, "/api/games/#{game.id}") end)
 
     body = json_response(conn, 200)
     assert_database_counts(%{Game => 1, Move => 2})
+    assert_request_logs(conn, logs, "GET /api/games/#{game.id}", 200)
 
     assert body == %{
              "id" => game.id,
@@ -208,10 +222,11 @@ defmodule MinesweeperWeb.GameControllerTest do
     insert(:game, [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]]], returning: [:id])
     assert_database_counts(%{Game => 1})
 
-    conn = get(conn, "/api/games/foo")
+    {conn, logs} = capture_logs(fn -> get(conn, "/api/games/foo") end)
 
     body = json_response(conn, 404)
     assert_database_counts(%{Game => 1})
+    assert_request_logs(conn, logs, "GET /api/games/foo", 404)
 
     assert body == %{
              "code" => "resource_not_found",
@@ -223,10 +238,12 @@ defmodule MinesweeperWeb.GameControllerTest do
     insert(:game, [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]]], returning: [:id])
     assert_database_counts(%{Game => 1})
 
-    conn = get(conn, "/api/games/#{UUID.generate()}")
+    id = UUID.generate()
+    {conn, logs} = capture_logs(fn -> get(conn, "/api/games/#{id}") end)
 
     body = json_response(conn, 404)
     assert_database_counts(%{Game => 1})
+    assert_request_logs(conn, logs, "GET /api/games/#{id}", 404)
 
     assert body == %{
              "code" => "resource_not_found",
@@ -238,10 +255,15 @@ defmodule MinesweeperWeb.GameControllerTest do
     game = insert(:game, [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]]], returning: [:id])
     assert_database_counts(%{Game => 1})
 
-    conn = post(conn, "/api/games/#{game.id}/moves", position: [1, 1])
+    {conn, logs} =
+      capture_logs(fn -> post(conn, "/api/games/#{game.id}/moves", position: [1, 1]) end)
 
     body = json_response(conn, 201)
     assert_database_counts(%{Game => 1, Move => 1})
+
+    assert_request_logs(conn, logs, "POST /api/games/#{game.id}/moves", 201, [
+      "Played move [1, 1] in game #{game.id}"
+    ])
 
     assert %{"id" => id, "played_at" => played_at_str} = body
     assert id =~ uuid_regexp()
@@ -275,9 +297,15 @@ defmodule MinesweeperWeb.GameControllerTest do
     game = insert(:game, [width: 5, height: 5, bombs: [[1, 5], [2, 4], [2, 5]]], returning: [:id])
     insert(:move, game: game, position: [1, 2])
 
-    conn = post(conn, "/api/games/#{game.id}/moves", position: [1, 4])
+    {conn, logs} =
+      capture_logs(fn -> post(conn, "/api/games/#{game.id}/moves", position: [1, 4]) end)
 
     body = json_response(conn, 201)
+
+    assert_request_logs(conn, logs, "POST /api/games/#{game.id}/moves", 201, [
+      "Played move [1, 4] in game #{game.id}",
+      "Game #{game.id} ended with state win"
+    ])
 
     assert %{"id" => id, "played_at" => played_at_str} = body
     assert id =~ uuid_regexp()
@@ -308,14 +336,40 @@ defmodule MinesweeperWeb.GameControllerTest do
            }
   end
 
+  test "POST /api/games/:id/moves can lose the game", %{conn: conn} do
+    game = insert(:game, [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]]], returning: [:id])
+    insert(:move, game: game, position: [1, 1])
+
+    {conn, logs} =
+      capture_logs(fn -> post(conn, "/api/games/#{game.id}/moves", position: [2, 2]) end)
+
+    body = json_response(conn, 201)
+    assert_database_counts(%{Game => 1, Move => 2})
+
+    assert_request_logs(conn, logs, "POST /api/games/#{game.id}/moves", 201, [
+      "Played move [2, 2] in game #{game.id}",
+      "Game #{game.id} ended with state loss"
+    ])
+
+    assert %{
+             "position" => [2, 2],
+             "game" => %{"id" => game_id, "state" => "loss"}
+           } = body
+
+    assert game_id == game.id
+    assert %Game{state: :loss} = Repo.get!(Game, game.id)
+  end
+
   test "POST /api/games/:id/moves cannot play a move with invalid data", %{conn: conn} do
     game = insert(:game, [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]]], returning: [:id])
     assert_database_counts(%{Game => 1})
 
-    conn = post(conn, "/api/games/#{game.id}/moves", position: [0, 1])
+    {conn, logs} =
+      capture_logs(fn -> post(conn, "/api/games/#{game.id}/moves", position: [0, 1]) end)
 
     body = json_response(conn, 422)
     assert_database_counts(%{Game => 1})
+    assert_request_logs(conn, logs, "POST /api/games/#{game.id}/moves", 422)
 
     assert_validation_errors(body, [
       %{"path" => "/position", "message" => "is not a column and row pair"}
@@ -325,10 +379,12 @@ defmodule MinesweeperWeb.GameControllerTest do
   test "POST /api/games/:id/moves cannot play a move in an non-existent game", %{conn: conn} do
     assert_database_counts(%{})
 
-    conn = post(conn, "/api/games/#{UUID.generate()}/moves", position: [1, 1])
+    id = UUID.generate()
+    {conn, logs} = capture_logs(fn -> post(conn, "/api/games/#{id}/moves", position: [1, 1]) end)
 
     body = json_response(conn, 404)
     assert_database_counts(%{})
+    assert_request_logs(conn, logs, "POST /api/games/#{id}/moves", 404)
 
     assert body == %{
              "code" => "resource_not_found",
@@ -341,10 +397,12 @@ defmodule MinesweeperWeb.GameControllerTest do
     insert(:move, game: game, position: [1, 1])
     assert_database_counts(%{Game => 1, Move => 1})
 
-    conn = post(conn, "/api/games/#{game.id}/moves", position: [1, 1])
+    {conn, logs} =
+      capture_logs(fn -> post(conn, "/api/games/#{game.id}/moves", position: [1, 1]) end)
 
     body = json_response(conn, 422)
     assert_database_counts(%{Game => 1, Move => 1})
+    assert_request_logs(conn, logs, "POST /api/games/#{game.id}/moves", 422)
 
     assert body == %{
              "code" => "game_done",
