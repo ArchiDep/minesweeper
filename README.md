@@ -24,24 +24,20 @@ compiles to JavaScript.
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
-
-
 ## Requirements
 
 To run the application, you will need:
 
-* [PostgreSQL][postgresql] 15-19
+- [PostgreSQL][postgresql] 15-19
 
 Additionally, to compile the backend and frontend, you will need:
 
-* [Elixir][elixir] 1.20.x with [Erlang/OTP][erlang] 29
-* [Node.js][node] 26
-
-
+- [Elixir][elixir] 1.20.x with [Erlang/OTP][erlang] 29
+- [Node.js][node] 26
 
 ## Initial setup
 
-* Create a PostgreSQL user named `minesweeper` for the application (**be sure to
+- Create a PostgreSQL user named `minesweeper` for the application (**be sure to
   remember the password you type**, you will need it later):
 
   ```bash
@@ -55,36 +51,41 @@ Additionally, to compile the backend and frontend, you will need:
 
   > You should answer no to all questions. The `minesweeper` user does not need
   > any special privileges.
-* Create a PostgreSQL database named `minesweeper` and owned by the
+
+- Create a PostgreSQL database named `minesweeper` and owned by the
   `minesweeper` user:
 
   ```bash
   $> sudo -u postgres createdb --owner minesweeper minesweeper
   ```
-* Clone the repository:
+
+- Clone the repository:
 
   ```bash
   $> git clone https://github.com/MediaComem/minesweeper.git
   ```
-* Download dependencies:
+
+- Download dependencies:
 
   ```bash
   $> cd minesweeper
   $> mix deps.get
   ```
-* Compile the application (*this might take a while the first time*):
+
+- Compile the application (_this might take a while the first time_):
 
   ```bash
   $> mix compile
   ```
-* Install frontend dependencies:
+
+- Install frontend dependencies:
 
   ```bash
   $> mix frontend.install
   ```
-* Configure the application. **You can do this in one of two ways:**
 
-  * Set any of the [documented environment variables](#environment-variables),
+- Configure the application. **You can do this in one of two ways:**
+  - Set any of the [documented environment variables](#environment-variables),
     for example:
 
     ```bash
@@ -92,7 +93,8 @@ Additionally, to compile the backend and frontend, you will need:
     export MINESWEEPER_HTTP_PORT=3000
     export MINESWEEPER_SECRET_KEY_BASE="mysecretkey"
     ```
-  * Create a local configuration file based on the provided sample:
+
+  - Create a local configuration file based on the provided sample:
 
     ```bash
     cp config/local.sample.exs config/local.exs
@@ -116,37 +118,39 @@ Additionally, to compile the backend and frontend, you will need:
   > You can use both the local configuration file and environment variables, in
   > which case the environment variables specified at runtime will always
   > override the corresponding settings in the configuration file.
-* Migrate the production database:
+
+- Migrate the production database:
 
   ```bash
   $> mix ecto.migrate
   ```
-
-
 
 ## Run the automated tests
 
 Follow these instructions to execute the project's [automated test
 suite][automated-tests]:
 
-* Create a separate PostgreSQL test database named `minesweeper-test` also owned
+- Create a separate PostgreSQL test database named `minesweeper-test` also owned
   by the `minesweeper` user:
 
   ```bash
   $> sudo -u postgres createdb --owner minesweeper minesweeper-test
   ```
-* Compile the application in test mode (*this might take a while the first
-  time*):
+
+- Compile the application in test mode (_this might take a while the first
+  time_):
 
   ```bash
   $> MIX_ENV=test mix compile
   ```
-* Migrate the test database:
+
+- Migrate the test database:
 
   ```bash
   $> MIX_ENV=test mix ecto.migrate
   ```
-* Run the automated tests:
+
+- Run the automated tests:
 
   ```bash
   $> MIX_ENV=test mix test
@@ -154,10 +158,16 @@ suite][automated-tests]:
 
 You should see no errors. Every green dot represents a passed test.
 
+The frontend has its own unit tests, written with [elm-test][elm-test]. They
+need neither the database nor the backend. Run them with:
+
+```bash
+$> npm test
+```
+
 > For more information, read the [tests' source code in the `test`
-> directory](./test).
-
-
+> directory](./test) and the [frontend's tests in the `assets/tests`
+> directory](./assets/tests).
 
 ## Run the application in development mode
 
@@ -183,16 +193,15 @@ the application running.
 > Once you are done, you can stop the `mix phx.server` command running in your
 > terminal by typing Ctrl-C twice.
 
-
-
 ## Run the application in production mode
 
-* Compile the application in production mode (*this might take a while the first time*):
+- Compile the application in production mode (_this might take a while the first time_):
 
   ```bash
   $> MIX_ENV=prod mix compile
   ```
-* Build the frontend in production mode:
+
+- Build the frontend in production mode:
 
   ```bash
   $> MIX_ENV=prod mix do frontend.build + phx.digest
@@ -200,7 +209,8 @@ the application running.
 
   Your reverse proxy can serve the compiled assets out of the `priv/static`
   directory.
-* Assemble a [mix release][mix-release] to run the application in production
+
+- Assemble a [mix release][mix-release] to run the application in production
   mode:
 
   ```bash
@@ -231,8 +241,6 @@ $> MINESWEEPER_HTTP_PORT=3001 _build/prod/rel/minesweeper/bin/minesweeper start
 
 The release applies any pending database migrations when it starts.
 
-
-
 ## Updating
 
 To update the application after getting the latest changes, execute the
@@ -251,15 +259,13 @@ $> MIX_ENV=prod mix do frontend.build + phx.digest + release --overwrite
 
 You may then restart the application.
 
-
-
 ## Configuration
 
 You can configure the application in two ways:
 
-* Either create a `config/local.exs` file in the application's directory (see
+- Either create a `config/local.exs` file in the application's directory (see
   the `config/local.sample.exs` sample file).
-* Or use the environment variables documented below.
+- Or use the environment variables documented below.
 
 You may also use both. The parameters in the local configuration file are
 bundled in the compiled production release. Note that the environment variables,
@@ -278,14 +284,12 @@ corresponding parameters from the configuration file.
 > You can generate a strong secret key base by running the `mix phx.gen.secret`
 > command in the project's directory.
 
-
-
 ## Run the application with Docker Compose
 
 You can also run the application in production mode, with its database, using
 [Docker Compose][docker-compose]. You only need [Docker][docker] for this.
 
-* Create a `.env` file in the application's directory with a password for the
+- Create a `.env` file in the application's directory with a password for the
   database and a secret key base (this file is ignored by Git):
 
   ```bash
@@ -295,8 +299,9 @@ You can also run the application in production mode, with its database, using
 
   > The database password is only applied when the database is first created.
   > If you change it later, also delete the database's volume with `docker
-  > compose down --volumes` (which deletes all games).
-* Build and start the application (*this might take a while the first time*):
+compose down --volumes` (which deletes all games).
+
+- Build and start the application (_this might take a while the first time_):
 
   ```bash
   $> docker compose up --build
@@ -307,8 +312,6 @@ set `MINESWEEPER_HTTP_PORT` to another port in the `.env` file.
 
 > Once you are done, stop the containers by typing Ctrl-C.
 
-
-
 ## Run the end-to-end tests
 
 The [end-to-end tests][e2e-tests] use [Playwright][playwright] to play whole
@@ -316,13 +319,14 @@ games in Chromium, Firefox and WebKit, against the application running with
 Docker Compose. You need Node.js and Docker, and the `.env` file described in
 the previous section.
 
-* Install the dependencies and the browsers:
+- Install the dependencies and the browsers:
 
   ```bash
   $> npm ci
   $> npx playwright install
   ```
-* Run the tests:
+
+- Run the tests:
 
   ```bash
   $> npm run e2e
@@ -331,7 +335,8 @@ the previous section.
   Playwright builds and starts the application with `docker compose up --build`
   and stops it at the end. If the application is already running with Docker
   Compose, the tests use it instead.
-* If a test fails, open the report, which includes a trace of each failed test:
+
+- If a test fails, open the report, which includes a trace of each failed test:
 
   ```bash
   $> npm run e2e:report
@@ -340,14 +345,13 @@ the previous section.
 > For more information, read the [tests' source code in the `e2e`
 > directory](./e2e).
 
-
-
 [automated-tests]: https://en.wikipedia.org/wiki/Test_automation
 [docker]: https://www.docker.com
 [docker-compose]: https://docs.docker.com/compose/
 [e2e-tests]: https://playwright.dev/docs/intro
 [elixir]: https://elixir-lang.org
 [elm-lang]: https://elm-lang.org
+[elm-test]: https://github.com/elm-explorations/test
 [erlang]: https://www.erlang.org
 [minesweeper]: https://en.wikipedia.org/wiki/Minesweeper_(video_game)
 [mix-release]: https://hexdocs.pm/mix/1.12/Mix.Tasks.Release.html

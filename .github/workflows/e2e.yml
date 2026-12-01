@@ -45,6 +45,13 @@ jobs:
         run: |
           npm run e2e:typecheck
 
+      # Every command that reads "compose.yml" needs them, including the build
+      # below, since Compose requires them.
+      - name: Generate the application's secrets
+        run: |
+          echo "MINESWEEPER_DATABASE_PASSWORD=$(openssl rand -hex 16)" >> .env
+          echo "MINESWEEPER_SECRET_KEY_BASE=$(openssl rand -hex 64)" >> .env
+
       # https://github.com/docker/setup-buildx-action
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -64,11 +71,6 @@ jobs:
           set: |
             *.cache-from=type=gha
             *.cache-to=type=gha,mode=max
-
-      - name: Generate the application's secrets
-        run: |
-          echo "MINESWEEPER_DATABASE_PASSWORD=$(openssl rand -hex 16)" >> .env
-          echo "MINESWEEPER_SECRET_KEY_BASE=$(openssl rand -hex 64)" >> .env
 
       # Only Chromium runs in CI, to keep it fast. All browsers run locally. The
       # browser is not cached: restoring it takes about as long as downloading

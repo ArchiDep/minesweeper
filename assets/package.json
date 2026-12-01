@@ -6,8 +6,9 @@
   "scripts": {
     "build": "node build.mjs --production",
     "build:dev": "node build.mjs",
-    "format": "elm-format --yes elm",
-    "format:check": "elm-format --validate elm",
+    "format": "elm-format --yes elm tests",
+    "format:check": "elm-format --validate elm tests",
+    "test": "elm-test",
     "watch": "node build.mjs --watch"
   },
   "dependencies": {
@@ -16,6 +17,7 @@
   "devDependencies": {
     "elm": "^0.19.3-0",
     "elm-format": "^0.8.8",
+    "elm-test": "^0.19.3-0",
     "esbuild": "^0.28.2"
   }
 }

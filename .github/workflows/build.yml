@@ -107,6 +107,10 @@ jobs:
         run: |
           mix coveralls.html --raise
 
+      - name: Run automated tests for the frontend
+        run: |
+          npm test
+
       - name: Check backend code formatting
         run: |
           mix format --check-formatted

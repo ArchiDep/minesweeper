@@ -11,6 +11,7 @@
     "e2e:typecheck": "tsc",
     "format": "npm run format --workspace assets",
     "format:check": "npm run format:check --workspace assets",
+    "test": "npm run test --workspace assets",
     "watch": "npm run watch --workspace assets"
   },
   "workspaces": [

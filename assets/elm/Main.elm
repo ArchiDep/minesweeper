@@ -7,19 +7,20 @@ program renders everything else: the difficulty chooser, the list of previous
 games, the board and the game status. It talks to the backend's JSON API, and
 asks JavaScript to save the ongoing game in local storage through a port.
 
-Positions are `( column, row )` pairs starting at 1, as in the API.
-
 -}
 
+import Api exposing (GameId, Params)
+import Board exposing (Board, Cell(..), Position)
 import Browser
-import Dict exposing (Dict)
-import Html exposing (Html, button, div, h2, img, li, p, table, tbody, td, text, tr, ul)
-import Html.Attributes exposing (alt, class, id, src, type_)
+import Clock exposing (Clock)
+import Html exposing (Html, button, div, img, p, table, tbody, td, text, tr)
+import Html.Attributes exposing (alt, attribute, class, id, src, type_)
 import Html.Events exposing (onClick, preventDefaultOn)
 import Http
-import Iso8601
 import Json.Decode as D
 import Json.Encode as E
+import PreviousGame exposing (PreviousGame)
+import Set exposing (Set)
 import Task
 import Time
 
@@ -37,76 +38,74 @@ port saveGame : E.Value -> Cmd msg
 -- MODEL
 
 
-type alias Position =
-    ( Int, Int )
+{-| Each state only holds the data that makes sense in it.
+-}
+type Model
+    = Choosing (List PreviousGame)
+      -- A saved game is being fetched again. The previous games are kept in
+      -- case it is over, or cannot be fetched.
+    | Loading (List PreviousGame)
+    | Ready ReadyGame
+    | Playing PlayingGame
+    | Finished FinishedGame
 
 
-type alias Params =
-    { width : Int
-    , height : Int
-    , numberOfBombs : Int
+{-| A board the player has chosen. The backend only creates the game with the
+first move.
+-}
+type alias ReadyGame =
+    { params : Params
+    , board : Board
+
+    -- The first move, which creates the game.
+    , request : Request
     }
 
 
-type Cell
-    = Hidden
-    | Flagged
-    | Revealed Int
-    | Bomb
+type alias PlayingGame =
+    { id : GameId
+    , params : Params
+    , board : Board
+    , clock : Clock
 
-
-type State
-    = NoGame
-    | Loading
-    | Configured
-    | Ongoing
-    | Won
-    | Lost
-
-
-type alias PreviousGame =
-    { width : Int
-    , height : Int
-    , state : State
-    , numberOfBombs : Int
-    , numberOfMoves : Int
-    , updatedAt : Time.Posix
-
-    -- The offset of the browser's time zone at that time, in minutes.
-    , utcOffset : Int
+    -- The last move.
+    , request : Request
     }
 
 
-type alias Model =
-    { state : State
-    , gameId : Maybe String
-    , params : Maybe Params
+{-| The state of the move sent when the player last clicked a cell. Clicks are
+ignored while it is pending. When it failed, the player sees why and can click
+again.
+-}
+type Request
+    = Idle
+    | Pending
+    | Failed String
 
-    -- Cells that are not in the dictionary are hidden.
-    , board : Dict Position Cell
 
-    -- Whether a request to the API is in progress; clicks are ignored meanwhile.
-    , playing : Bool
-    , startTime : Maybe Time.Posix
-    , now : Maybe Time.Posix
-    , previousGames : List PreviousGame
-
-    -- The list of previous games is hidden for good once a game starts, since
-    -- it is only rendered when the page loads.
-    , showPreviousGames : Bool
+type alias FinishedGame =
+    { params : Params
+    , board : Board
+    , bombs : Set Position
+    , outcome : Outcome
     }
+
+
+type Outcome
+    = Win
+    | Loss
 
 
 type alias Flags =
-    { stored : Stored
+    { stored : Maybe StoredGame
     , previousGames : List PreviousGame
     }
 
 
 {-| What is saved in local storage while a game is ongoing.
 -}
-type alias Stored =
-    { gameId : Maybe String
+type alias StoredGame =
+    { gameId : GameId
     , flagged : List Position
     }
 
@@ -116,31 +115,16 @@ init rawFlags =
     let
         flags =
             D.decodeValue flagsDecoder rawFlags
-                |> Result.withDefault { stored = { gameId = Nothing, flagged = [] }, previousGames = [] }
-
-        model =
-            { state = NoGame
-            , gameId = Nothing
-            , params = Nothing
-            , board = Dict.empty
-            , playing = False
-            , startTime = Nothing
-            , now = Nothing
-            , previousGames = flags.previousGames
-            , showPreviousGames = True
-            }
+                |> Result.withDefault { stored = Nothing, previousGames = [] }
     in
-    case flags.stored.gameId of
-        Just gameId ->
-            ( { model | state = Loading }
-            , Http.get
-                { url = "/api/games/" ++ gameId
-                , expect = Http.expectJson (GameLoaded gameId flags.stored.flagged) loadedGameDecoder
-                }
+    case flags.stored of
+        Just stored ->
+            ( Loading flags.previousGames
+            , Api.loadGame stored.gameId (GameLoaded stored)
             )
 
         Nothing ->
-            ( model, Cmd.none )
+            ( Choosing flags.previousGames, Cmd.none )
 
 
 
@@ -151,359 +135,185 @@ type Msg
     = Configure Params
     | Uncover Position
     | ToggleFlag Position
-    | GameLoaded String (List Position) (Result Http.Error LoadedGame)
-    | GameStarted (Result Http.Error StartedGame)
-    | MovePlayed (Result Http.Error PlayedMove)
-    | StartedAt Time.Posix
+    | GameLoaded StoredGame (Result Http.Error Api.LoadedGame)
+    | GameStarted (Result Http.Error Api.StartedGame)
+      -- The game was created and the clock can start.
+    | StartedAt Api.StartedGame Time.Posix
+    | MovePlayed (Result Http.Error Api.PlayedMove)
     | Tick Time.Posix
     | PlayAgain
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
-    case msg of
-        Configure params ->
-            ( { model
-                | state = Configured
-                , params = Just params
-                , board = Dict.empty
-                , showPreviousGames = False
-              }
-            , Cmd.none
-            )
+    case ( msg, model ) of
+        ( Configure params, Choosing _ ) ->
+            ( Ready { params = params, board = Board.empty, request = Idle }, Cmd.none )
 
-        Uncover position ->
-            case ( model.state, model.params, model.gameId ) of
-                ( Configured, Just params, _ ) ->
-                    if model.playing then
-                        ( model, Cmd.none )
-
-                    else
-                        ( { model | playing = True }, startGame params position )
-
-                ( Ongoing, _, Just gameId ) ->
-                    if model.playing then
-                        ( model, Cmd.none )
-
-                    else
-                        ( { model | playing = True }, playMove gameId position )
-
-                _ ->
-                    ( model, Cmd.none )
-
-        ToggleFlag position ->
-            if model.state == Configured || model.state == Ongoing then
-                let
-                    newModel =
-                        { model | board = Dict.update position toggleFlag model.board }
-                in
-                ( newModel, persist newModel )
-
-            else
+        ( Uncover position, Ready game ) ->
+            if game.request == Pending then
                 ( model, Cmd.none )
 
-        GameLoaded gameId flagged (Ok game) ->
-            if game.state == Ongoing then
-                let
-                    flags =
-                        flagged
-                            |> List.filter (\position -> not (Dict.member position revealed))
-                            |> List.map (\position -> ( position, Flagged ))
-                            |> Dict.fromList
+            else
+                ( Ready { game | request = Pending }, Api.startGame game.params position GameStarted )
 
-                    revealed =
-                        reveal game.uncovered Dict.empty
-                in
-                ( { model
-                    | state = Ongoing
-                    , gameId = Just gameId
-                    , params = Just game.params
-                    , board = Dict.union revealed flags
-                    , startTime = Just game.createdAt
-                    , showPreviousGames = False
-                  }
-                , Task.perform Tick Time.now
-                )
+        ( Uncover position, Playing game ) ->
+            if game.request == Pending then
+                ( model, Cmd.none )
 
             else
-                ( { model | state = NoGame }, saveGame E.null )
+                ( Playing { game | request = Pending }, Api.playMove game.id position MovePlayed )
 
-        GameLoaded _ _ (Err _) ->
-            ( { model | state = NoGame }, Cmd.none )
+        ( ToggleFlag position, Ready game ) ->
+            ( Ready { game | board = Board.toggleFlag position game.board }, Cmd.none )
 
-        GameStarted (Ok game) ->
+        ( ToggleFlag position, Playing game ) ->
             let
-                newModel =
-                    { model
-                        | state = game.state
-                        , gameId = Just game.id
-                        , board = reveal game.uncovered model.board
-                        , playing = False
-                    }
+                newGame =
+                    { game | board = Board.toggleFlag position game.board }
             in
-            ( newModel
-            , if game.state == Ongoing then
-                Cmd.batch [ persist newModel, Task.perform StartedAt Time.now ]
+            ( Playing newGame, persist newGame )
 
-              else
-                Cmd.none
-            )
-
-        GameStarted (Err _) ->
-            ( { model | playing = False }, Cmd.none )
-
-        MovePlayed (Ok move) ->
-            let
-                newModel =
-                    { model
-                        | state = move.state
+        ( GameLoaded stored (Ok loaded), Loading previousGames ) ->
+            case loaded.status of
+                Api.Ongoing ->
+                    ( Playing
+                        { id = stored.gameId
+                        , params = loaded.params
                         , board =
-                            model.board
-                                |> reveal move.uncovered
-                                |> revealBombs move.bombs
-                        , playing = False
+                            Board.empty
+                                |> Board.reveal loaded.uncovered
+                                |> Board.withFlags stored.flagged
+                        , clock = Clock.start loaded.createdAt
+                        , request = Idle
+                        }
+                    , Task.perform Tick Time.now
+                    )
+
+                _ ->
+                    ( Choosing previousGames, saveGame E.null )
+
+        ( GameLoaded _ (Err _), Loading previousGames ) ->
+            ( Choosing previousGames, Cmd.none )
+
+        ( GameStarted (Ok started), Ready game ) ->
+            let
+                board =
+                    Board.reveal started.uncovered game.board
+            in
+            case started.status of
+                Api.Ongoing ->
+                    ( model, Task.perform (StartedAt started) Time.now )
+
+                Api.Won ->
+                    ( finish Win game.params board [], Cmd.none )
+
+                Api.Lost ->
+                    ( finish Loss game.params board [], Cmd.none )
+
+        ( GameStarted (Err error), Ready game ) ->
+            ( Ready { game | request = Failed (errorMessage error) }, Cmd.none )
+
+        ( StartedAt started time, Ready game ) ->
+            let
+                newGame =
+                    { id = started.id
+                    , params = game.params
+                    , board = Board.reveal started.uncovered game.board
+                    , clock = Clock.start time
+                    , request = Idle
                     }
             in
-            ( newModel
-            , if move.state == Ongoing then
-                Cmd.none
+            ( Playing newGame, persist newGame )
 
-              else
-                saveGame E.null
-            )
+        ( MovePlayed (Ok move), Playing game ) ->
+            let
+                board =
+                    Board.reveal move.uncovered game.board
+            in
+            case move.status of
+                Api.Ongoing ->
+                    ( Playing { game | board = board, request = Idle }, Cmd.none )
 
-        MovePlayed (Err _) ->
-            ( { model | playing = False }, Cmd.none )
+                Api.Won ->
+                    ( finish Win game.params board move.bombs, saveGame E.null )
 
-        StartedAt time ->
-            ( { model | startTime = Just time, now = Just time }, Cmd.none )
+                Api.Lost ->
+                    ( finish Loss game.params board move.bombs, saveGame E.null )
 
-        Tick time ->
-            ( { model | now = Just time }, Cmd.none )
+        ( MovePlayed (Err error), Playing game ) ->
+            ( Playing { game | request = Failed (errorMessage error) }, Cmd.none )
 
-        PlayAgain ->
-            ( { model
-                | state = NoGame
-                , gameId = Nothing
-                , params = Nothing
-                , board = Dict.empty
-                , playing = False
-                , startTime = Nothing
-                , now = Nothing
-              }
-            , Cmd.none
-            )
+        ( Tick time, Playing game ) ->
+            ( Playing { game | clock = Clock.tick time game.clock }, Cmd.none )
 
-
-toggleFlag : Maybe Cell -> Maybe Cell
-toggleFlag cell =
-    case cell of
-        Nothing ->
-            Just Flagged
-
-        Just Hidden ->
-            Just Flagged
-
-        Just Flagged ->
-            Nothing
+        ( PlayAgain, Finished _ ) ->
+            -- The previous games are only rendered when the page loads, so the
+            -- list is not shown again.
+            ( Choosing [], Cmd.none )
 
         _ ->
-            cell
+            -- The message belongs to another state, such as a tick that arrives
+            -- after the game is over.
+            ( model, Cmd.none )
 
 
-reveal : List ( Position, Int ) -> Dict Position Cell -> Dict Position Cell
-reveal uncovered board =
-    List.foldl (\( position, bombs ) -> Dict.insert position (Revealed bombs)) board uncovered
+errorMessage : Http.Error -> String
+errorMessage error =
+    case error of
+        Http.NetworkError ->
+            "The server could not be reached. Check your connection and try again."
+
+        Http.Timeout ->
+            "The server took too long to answer. Please try again."
+
+        Http.BadStatus status ->
+            "The server could not play this move (error " ++ String.fromInt status ++ "). Please try again."
+
+        Http.BadUrl _ ->
+            "The move could not be sent. Please try again."
+
+        Http.BadBody _ ->
+            "The server's answer could not be understood. Please try again."
 
 
-revealBombs : List Position -> Dict Position Cell -> Dict Position Cell
-revealBombs bombs board =
-    List.foldl (\position -> Dict.insert position Bomb) board bombs
+finish : Outcome -> Params -> Board -> List Position -> Model
+finish outcome params board bombs =
+    Finished { params = params, board = board, bombs = Set.fromList bombs, outcome = outcome }
 
 
-{-| Saves the game and its flags, once the backend has given it an id.
+{-| Saves the game and its flags.
 -}
-persist : Model -> Cmd msg
-persist model =
-    case model.gameId of
-        Just gameId ->
-            saveGame <|
-                E.object
-                    [ ( "gameId", E.string gameId )
-                    , ( "flagged", E.list encodePosition (flaggedPositions model.board) )
-                    ]
-
-        Nothing ->
-            Cmd.none
-
-
-flaggedPositions : Dict Position Cell -> List Position
-flaggedPositions board =
-    Dict.foldr
-        (\position cell acc ->
-            if cell == Flagged then
-                position :: acc
-
-            else
-                acc
-        )
-        []
-        board
+persist : PlayingGame -> Cmd msg
+persist game =
+    saveGame <|
+        E.object
+            [ ( "gameId", Api.encodeGameId game.id )
+            , ( "flagged", E.list Api.encodePosition (Board.flaggedPositions game.board) )
+            ]
 
 
 
--- API
+-- FLAGS
 
 
-type alias LoadedGame =
-    { state : State
-    , params : Params
-    , createdAt : Time.Posix
-    , uncovered : List ( Position, Int )
-    }
-
-
-type alias StartedGame =
-    { id : String
-    , state : State
-    , uncovered : List ( Position, Int )
-    }
-
-
-type alias PlayedMove =
-    { state : State
-    , uncovered : List ( Position, Int )
-    , bombs : List Position
-    }
-
-
-startGame : Params -> Position -> Cmd Msg
-startGame params position =
-    Http.post
-        { url = "/api/games"
-        , body =
-            Http.jsonBody <|
-                E.object
-                    [ ( "width", E.int params.width )
-                    , ( "height", E.int params.height )
-                    , ( "number_of_bombs", E.int params.numberOfBombs )
-                    , ( "first_move", encodePosition position )
-                    ]
-        , expect = Http.expectJson GameStarted startedGameDecoder
-        }
-
-
-playMove : String -> Position -> Cmd Msg
-playMove gameId position =
-    Http.post
-        { url = "/api/games/" ++ gameId ++ "/moves"
-        , body = Http.jsonBody <| E.object [ ( "position", encodePosition position ) ]
-        , expect = Http.expectJson MovePlayed playedMoveDecoder
-        }
-
-
-encodePosition : Position -> E.Value
-encodePosition ( col, row ) =
-    E.list E.int [ col, row ]
-
-
-positionDecoder : D.Decoder Position
-positionDecoder =
-    D.map2 Tuple.pair (D.index 0 D.int) (D.index 1 D.int)
-
-
-{-| Decodes the API's `[[col, row], adjacentBombs]` pairs.
+{-| Local storage may hold anything, such as a game saved by an older version or
+edited by hand, so the stored game is decoded leniently: without a valid game
+id there is no game to resume, and invalid flags are dropped. Either way, the
+previous games are still shown.
 -}
-uncoveredDecoder : D.Decoder (List ( Position, Int ))
-uncoveredDecoder =
-    D.list (D.map2 Tuple.pair (D.index 0 positionDecoder) (D.index 1 D.int))
-
-
-stateDecoder : D.Decoder State
-stateDecoder =
-    D.string
-        |> D.andThen
-            (\state ->
-                case state of
-                    "ongoing" ->
-                        D.succeed Ongoing
-
-                    "win" ->
-                        D.succeed Won
-
-                    "loss" ->
-                        D.succeed Lost
-
-                    _ ->
-                        D.fail ("Unknown game state: " ++ state)
-            )
-
-
-{-| Decodes a field that may be missing or `null`, as an empty list.
--}
-optionalList : String -> D.Decoder (List a) -> D.Decoder (List a)
-optionalList name decoder =
-    D.maybe (D.field name (D.nullable decoder))
-        |> D.map (Maybe.andThen identity >> Maybe.withDefault [])
-
-
-paramsDecoder : D.Decoder Params
-paramsDecoder =
-    D.map3 Params
-        (D.field "width" D.int)
-        (D.field "height" D.int)
-        (D.field "number_of_bombs" D.int)
-
-
-loadedGameDecoder : D.Decoder LoadedGame
-loadedGameDecoder =
-    D.map4 LoadedGame
-        (D.field "state" stateDecoder)
-        paramsDecoder
-        (D.field "created_at" Iso8601.decoder)
-        (D.field "moves" (D.list (optionalList "uncovered" uncoveredDecoder))
-            |> D.map List.concat
-        )
-
-
-startedGameDecoder : D.Decoder StartedGame
-startedGameDecoder =
-    D.map3 StartedGame
-        (D.field "id" D.string)
-        (D.field "state" stateDecoder)
-        (D.field "moves" (D.index 0 (D.field "uncovered" uncoveredDecoder)))
-
-
-playedMoveDecoder : D.Decoder PlayedMove
-playedMoveDecoder =
-    D.map3 PlayedMove
-        (D.at [ "game", "state" ] stateDecoder)
-        (optionalList "uncovered" uncoveredDecoder)
-        (D.field "game" (optionalList "bombs" (D.list positionDecoder)))
-
-
 flagsDecoder : D.Decoder Flags
 flagsDecoder =
     D.map2 Flags
-        (D.field "stored"
-            (D.map2 Stored
-                (D.maybe (D.field "gameId" D.string))
-                (optionalList "flagged" (D.list positionDecoder))
-            )
-        )
-        (D.field "previousGames"
-            (D.list
-                (D.map7 PreviousGame
-                    (D.field "width" D.int)
-                    (D.field "height" D.int)
-                    (D.field "state" stateDecoder)
-                    (D.field "number_of_bombs" D.int)
-                    (D.field "number_of_moves" D.int)
-                    (D.field "updated_at" Iso8601.decoder)
-                    (D.oneOf [ D.field "utc_offset" D.int, D.succeed 0 ])
+        (D.maybe
+            (D.field "stored"
+                (D.map2 StoredGame
+                    (D.field "gameId" Api.gameIdDecoder)
+                    (D.oneOf [ D.field "flagged" (D.list Api.positionDecoder), D.succeed [] ])
                 )
             )
         )
+        (D.field "previousGames" (D.list PreviousGame.decoder))
 
 
 
@@ -512,11 +322,12 @@ flagsDecoder =
 
 subscriptions : Model -> Sub Msg
 subscriptions model =
-    if model.state == Ongoing && model.startTime /= Nothing then
-        Time.every 1000 Tick
+    case model of
+        Playing _ ->
+            Time.every 1000 Tick
 
-    else
-        Sub.none
+        _ ->
+            Sub.none
 
 
 
@@ -525,27 +336,82 @@ subscriptions model =
 
 view : Model -> Html Msg
 view model =
-    div []
-        [ if model.state == NoGame then
-            viewDifficultyChooser
-
-          else
-            text ""
-        , if model.state == NoGame && model.showPreviousGames && not (List.isEmpty model.previousGames) then
-            viewPreviousGames model.previousGames
-
-          else
-            text ""
-        , div [ class "d-flex flex-column justify-content-center align-items-center" ]
-            [ case model.params of
-                Just params ->
-                    viewBoard model params
-
-                Nothing ->
+    case model of
+        Choosing previousGames ->
+            div []
+                [ viewDifficultyChooser
+                , if List.isEmpty previousGames then
                     text ""
-            , div [ class "mt-5" ] (viewStatus model)
-            ]
+
+                  else
+                    PreviousGame.view previousGames
+                ]
+
+        Loading _ ->
+            text ""
+
+        Ready game ->
+            viewGame (viewBoard game.params (viewCell game.board))
+                (viewRequestError game.request
+                    ++ [ lead "text-info" "Ready"
+                       , lead "text-danger" (bombsLeft game.params game.board)
+                       , p [ class "text-center text-muted" ] [ text "Click on a cell to start the game." ]
+                       ]
+                )
+
+        Playing game ->
+            viewGame (viewBoard game.params (viewCell game.board))
+                (viewRequestError game.request
+                    ++ [ lead "text-info" (Clock.elapsed game.clock)
+                       , lead "text-danger" (bombsLeft game.params game.board)
+                       , div [ class "col-6 offset-3" ]
+                            [ p [ class "text-center text-muted" ]
+                                [ text "Revealed cells shows the number of adjacent bombs. Reveal all cells without bombs to win. Right-click a cell to flag it as a potential bomb." ]
+                            ]
+                       ]
+                )
+
+        Finished game ->
+            let
+                viewFinishedCell position =
+                    if Set.member position game.bombs then
+                        viewBomb game.outcome
+
+                    else
+                        viewCell game.board position
+            in
+            viewGame (viewBoard game.params viewFinishedCell)
+                [ case game.outcome of
+                    Win ->
+                        lead "text-success" "You win!"
+
+                    Loss ->
+                        lead "text-danger" "You lose."
+                , button [ type_ "button", class "btn btn-primary", onClick PlayAgain ] [ text "Play again" ]
+                ]
+
+
+viewGame : Html Msg -> List (Html Msg) -> Html Msg
+viewGame board status =
+    div [ class "d-flex flex-column justify-content-center align-items-center" ]
+        [ board
+        , div [ class "mt-5" ] status
         ]
+
+
+viewRequestError : Request -> List (Html msg)
+viewRequestError request =
+    case request of
+        Failed message ->
+            [ div [ class "alert alert-danger text-center", attribute "role" "alert" ] [ text message ] ]
+
+        _ ->
+            []
+
+
+lead : String -> String -> Html msg
+lead classes content =
+    p [ class ("lead text-center " ++ classes) ] [ text content ]
 
 
 viewDifficultyChooser : Html Msg
@@ -563,48 +429,11 @@ viewDifficultyChooser =
         ]
 
 
-viewPreviousGames : List PreviousGame -> Html Msg
-viewPreviousGames games =
-    div [ id "previous-games", class "container mt-5 text-center" ]
-        [ h2 [] [ text "Previous games" ]
-        , ul [ class "mt-3 list-unstyled" ] (List.map viewPreviousGame games)
-        ]
-
-
-viewPreviousGame : PreviousGame -> Html Msg
-viewPreviousGame game =
-    let
-        zone =
-            Time.customZone game.utcOffset []
-
-        outcome =
-            case game.state of
-                Won ->
-                    " with " ++ String.fromInt game.numberOfBombs ++ " bombs won"
-
-                Lost ->
-                    " lost in " ++ String.fromInt game.numberOfMoves ++ " moves"
-
-                _ ->
-                    ""
-    in
-    li []
-        [ text
-            (String.fromInt game.width
-                ++ "x"
-                ++ String.fromInt game.height
-                ++ " game"
-                ++ outcome
-                ++ " at "
-                ++ formatTime zone game.updatedAt
-                ++ " on "
-                ++ formatDate zone game.updatedAt
-            )
-        ]
-
-
-viewBoard : Model -> Params -> Html Msg
-viewBoard model params =
+{-| Renders every cell of the board with the given function. Clicking a cell
+uncovers it, and right-clicking it toggles its flag.
+-}
+viewBoard : Params -> (Position -> Html Msg) -> Html Msg
+viewBoard params viewContent =
     table [ id "game", class "mt-5" ]
         [ tbody []
             (List.range 1 params.height
@@ -612,181 +441,62 @@ viewBoard model params =
                     (\row ->
                         tr []
                             (List.range 1 params.width
-                                |> List.map (\col -> viewCell model.state ( col, row ) (cellAt ( col, row ) model.board))
+                                |> List.map
+                                    (\col ->
+                                        td
+                                            [ onClick (Uncover ( col, row ))
+                                            , preventDefaultOn "contextmenu" (D.succeed ( ToggleFlag ( col, row ), True ))
+                                            ]
+                                            [ viewContent ( col, row ) ]
+                                    )
                             )
                     )
             )
         ]
 
 
-cellAt : Position -> Dict Position Cell -> Cell
-cellAt position board =
-    Dict.get position board |> Maybe.withDefault Hidden
+viewCell : Board -> Position -> Html msg
+viewCell board position =
+    case Board.get position board of
+        Flagged ->
+            div [ class "flagged" ] []
+
+        Hidden ->
+            div [ class "unknown" ] []
+
+        Revealed bombs ->
+            div [ class "uncovered" ] [ text (String.fromInt bombs) ]
 
 
-viewCell : State -> Position -> Cell -> Html Msg
-viewCell state position cell =
-    td
-        [ onClick (Uncover position)
-        , preventDefaultOn "contextmenu" (D.succeed ( ToggleFlag position, True ))
+viewBomb : Outcome -> Html msg
+viewBomb outcome =
+    div
+        [ class
+            (case outcome of
+                Win ->
+                    "defused"
+
+                Loss ->
+                    "bomb"
+            )
         ]
-        [ case cell of
-            Flagged ->
-                div [ class "flagged" ] []
-
-            Hidden ->
-                div [ class "unknown" ] []
-
-            Revealed bombs ->
-                div [ class "uncovered" ] [ text (String.fromInt bombs) ]
-
-            Bomb ->
-                case state of
-                    Won ->
-                        div [ class "defused" ] [ img [ src "/images/bomb.svg", alt "Bomb" ] [] ]
-
-                    Lost ->
-                        div [ class "bomb" ] [ img [ src "/images/bomb.svg", alt "Bomb" ] [] ]
-
-                    _ ->
-                        text ""
-        ]
+        [ img [ src "/images/bomb.svg", alt "Bomb" ] [] ]
 
 
-viewStatus : Model -> List (Html Msg)
-viewStatus model =
+{-| The number of bombs minus the number of flags. It is negative when there are
+more flags than bombs.
+-}
+bombsLeft : Params -> Board -> String
+bombsLeft params board =
     let
-        lead classes content =
-            p [ class ("lead text-center " ++ classes) ] [ text content ]
-
-        remaining =
-            remainingBombs model
+        count =
+            params.numberOfBombs - List.length (Board.flaggedPositions board)
     in
-    case model.state of
-        Configured ->
-            [ lead "text-info" "Ready"
-            , lead "text-danger" (bombsLeft remaining)
-            , p [ class "text-center text-muted" ] [ text "Click on a cell to start the game." ]
-            ]
-
-        Ongoing ->
-            [ lead "text-info" (elapsedTime model)
-            , lead "text-danger" (bombsLeft remaining)
-            , div [ class "col-6 offset-3" ]
-                [ p [ class "text-center text-muted" ]
-                    [ text "Revealed cells shows the number of adjacent bombs. Reveal all cells without bombs to win. Right-click a cell to flag it as a potential bomb." ]
-                ]
-            ]
-
-        Won ->
-            [ lead "text-success" "You win!", playAgainButton ]
-
-        Lost ->
-            [ lead "text-danger" "You lose.", playAgainButton ]
-
-        _ ->
-            []
-
-
-playAgainButton : Html Msg
-playAgainButton =
-    button [ type_ "button", class "btn btn-primary", onClick PlayAgain ] [ text "Play again" ]
-
-
-remainingBombs : Model -> Int
-remainingBombs model =
-    case model.params of
-        Just params ->
-            params.numberOfBombs - List.length (flaggedPositions model.board)
-
-        Nothing ->
-            0
-
-
-bombsLeft : Int -> String
-bombsLeft count =
     if count == 1 || count == -1 then
         String.fromInt count ++ " bomb left"
 
     else
         String.fromInt count ++ " bombs left"
-
-
-elapsedTime : Model -> String
-elapsedTime model =
-    case ( model.startTime, model.now ) of
-        ( Just start, Just now ) ->
-            let
-                seconds =
-                    max 0 ((Time.posixToMillis now - Time.posixToMillis start) // 1000)
-            in
-            pad2 (seconds // 60) ++ ":" ++ pad2 (modBy 60 seconds)
-
-        _ ->
-            "00:00"
-
-
-pad2 : Int -> String
-pad2 value =
-    String.padLeft 2 '0' (String.fromInt value)
-
-
-{-| Formats a time as "14:05".
--}
-formatTime : Time.Zone -> Time.Posix -> String
-formatTime zone time =
-    pad2 (Time.toHour zone time) ++ ":" ++ pad2 (Time.toMinute zone time)
-
-
-{-| Formats a date as "November 30, 2026".
--}
-formatDate : Time.Zone -> Time.Posix -> String
-formatDate zone time =
-    monthName (Time.toMonth zone time)
-        ++ " "
-        ++ String.fromInt (Time.toDay zone time)
-        ++ ", "
-        ++ String.fromInt (Time.toYear zone time)
-
-
-monthName : Time.Month -> String
-monthName month =
-    case month of
-        Time.Jan ->
-            "January"
-
-        Time.Feb ->
-            "February"
-
-        Time.Mar ->
-            "March"
-
-        Time.Apr ->
-            "April"
-
-        Time.May ->
-            "May"
-
-        Time.Jun ->
-            "June"
-
-        Time.Jul ->
-            "July"
-
-        Time.Aug ->
-            "August"
-
-        Time.Sep ->
-            "September"
-
-        Time.Oct ->
-            "October"
-
-        Time.Nov ->
-            "November"
-
-        Time.Dec ->
-            "December"
 
 
 
