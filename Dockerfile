@@ -1,9 +1,11 @@
 # Frontend build
 # ==============
 #
-# Compiles the Elm program, scripts and styles into "priv/static".
+# Compiles the Elm program, scripts and styles into "priv/static". The result is
+# the same on every architecture, so it is built once, on the builder's own
+# architecture, even for an image of another architecture.
 
-FROM node:26.13.1-trixie-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim AS frontend
 
 WORKDIR /app
 
@@ -27,7 +29,12 @@ RUN npm run build
 
 FROM elixir:1.20.5-otp-29-slim AS backend
 
-ENV MIX_ENV=prod
+# The release includes the Erlang runtime, so this stage runs on the image's
+# architecture, emulated when it is not the builder's. Under emulation, the
+# Erlang VM crashes at startup unless its JIT maps its code into memory once
+# rather than twice; "+JMsingle true" does that, for this stage only.
+ENV ERL_FLAGS="+JMsingle true" \
+    MIX_ENV=prod
 
 WORKDIR /app
 
