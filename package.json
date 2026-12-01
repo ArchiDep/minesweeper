@@ -6,6 +6,8 @@
   "scripts": {
     "build": "npm run build --workspace assets",
     "build:dev": "npm run build:dev --workspace assets",
+    "format": "npm run format --workspace assets",
+    "format:check": "npm run format:check --workspace assets",
     "watch": "npm run watch --workspace assets"
   },
   "engines": {
