@@ -280,6 +280,9 @@ corresponding parameters from the configuration file.
 | `MINESWEEPER_HTTP_PORT` or `PORT`            | `3000`                                     | The port the HTTP server listens on.                                                                     |
 | `MINESWEEPER_SECRET_KEY_BASE`                | -                                          | A secret key used as a base to generate secrets for encrypting and signing data (e.g. cookies & tokens). |
 | `MINESWEEPER_URL`                            | `http://localhost:3000`                    | The base URL at which the application is publicly available.                                             |
+| `MINESWEEPER_MAX_COMPLETED_GAMES`            | `20`                                       | The number of won or lost games that are kept. Older ones are deleted when a game ends.                  |
+| `MINESWEEPER_MAX_GAME_DURATION`              | `3600`                                     | The number of seconds after which a game expires. It can then no longer be played, and is deleted.       |
+| `MINESWEEPER_MAX_ONGOING_GAMES`              | `100`                                      | The number of games that can be played at the same time. No new game can be started beyond that.         |
 
 > You can generate a strong secret key base by running the `mix phx.gen.secret`
 > command in the project's directory.

@@ -17,6 +17,30 @@ defmodule MinesweeperWeb.FallbackController do
     |> render("422.json", %{error: %{"code" => "game_done", "state" => state}})
   end
 
+  # The game expired before it was won or lost.
+  def call(conn, {:error, {:game_expired, game}}) do
+    conn
+    |> put_status(:gone)
+    |> put_view(MinesweeperWeb.Errors.ErrorsView)
+    |> render("410.json", %{game: game})
+  end
+
+  def call(conn, {:error, {:game_error, reason}}) when is_atom(reason) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> put_view(MinesweeperWeb.Errors.ErrorsView)
+    |> render("422.json", %{error: %{"code" => "invalid_move", "reason" => reason}})
+  end
+
+  # No game can be created until some of the ongoing games are won, lost or
+  # expire.
+  def call(conn, {:error, {:too_many_ongoing_games, max}}) do
+    conn
+    |> put_status(:too_many_requests)
+    |> put_view(MinesweeperWeb.Errors.ErrorsView)
+    |> render("429.json", %{max: max})
+  end
+
   def call(conn, {:error, %Changeset{} = changeset}) do
     send_validation_errors(conn, changeset)
   end

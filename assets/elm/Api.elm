@@ -1,5 +1,6 @@
 module Api exposing
     ( GameId, Params, Status(..), LoadedGame, StartedGame, PlayedMove
+    , Error(..), fromResponse
     , listGames, loadGame, startGame, playMove
     , loadedGameDecoder, startedGameDecoder, playedMoveDecoder
     , gameIdDecoder, encodeGameId, statusDecoder, positionDecoder, encodePosition
@@ -8,6 +9,7 @@ module Api exposing
 {-| The backend's JSON API.
 
 @docs GameId, Params, Status, LoadedGame, StartedGame, PlayedMove
+@docs Error, fromResponse
 @docs listGames, loadGame, startGame, playMove
 @docs loadedGameDecoder, startedGameDecoder, playedMoveDecoder
 @docs gameIdDecoder, encodeGameId, statusDecoder, positionDecoder, encodePosition
@@ -46,12 +48,14 @@ type Status
     | Lost
 
 
-{-| A game fetched again, with every cell its moves uncovered.
+{-| A game fetched again, with every cell its moves uncovered, and the number
+of seconds it lasts at most before it expires.
 -}
 type alias LoadedGame =
     { status : Status
     , params : Params
     , createdAt : Time.Posix
+    , maxDuration : Int
     , uncovered : List ( Position, Int )
     }
 
@@ -59,6 +63,7 @@ type alias LoadedGame =
 type alias StartedGame =
     { id : GameId
     , status : Status
+    , maxDuration : Int
     , uncovered : List ( Position, Int )
     }
 
@@ -73,59 +78,116 @@ type alias PlayedMove =
 
 
 
+-- ERRORS
+
+
+{-| Why a request failed. The API's errors that the player can understand are
+told apart from other HTTP errors.
+-}
+type Error
+    = HttpError Http.Error
+    | GameNotFound
+      -- The game lasted longer than the given number of seconds.
+    | GameExpired Int
+      -- No game can be created while the given number of games are ongoing.
+    | TooManyOngoingGames Int
+      -- The invalid fields of a new game, such as "/width", with their message,
+      -- such as "must be less than or equal to 50".
+    | InvalidData (List ( String, String ))
+
+
+{-| Turns a response into a result: its body decoded with the given decoder if
+it succeeded, or the API's error.
+-}
+fromResponse : D.Decoder a -> Http.Response String -> Result Error a
+fromResponse decoder response =
+    case response of
+        Http.BadUrl_ url ->
+            Err (HttpError (Http.BadUrl url))
+
+        Http.Timeout_ ->
+            Err (HttpError Http.Timeout)
+
+        Http.NetworkError_ ->
+            Err (HttpError Http.NetworkError)
+
+        Http.BadStatus_ metadata body ->
+            Err
+                (D.decodeString (errorDecoder metadata.statusCode) body
+                    |> Result.withDefault (HttpError (Http.BadStatus metadata.statusCode))
+                )
+
+        Http.GoodStatus_ _ body ->
+            D.decodeString decoder body
+                |> Result.mapError (D.errorToString >> Http.BadBody >> HttpError)
+
+
+errorDecoder : Int -> D.Decoder Error
+errorDecoder status =
+    D.field "code" D.string
+        |> D.andThen
+            (\code ->
+                case ( status, code ) of
+                    ( 404, "resource_not_found" ) ->
+                        D.succeed GameNotFound
+
+                    ( 410, "game_expired" ) ->
+                        D.map GameExpired (D.field "max_duration" D.int)
+
+                    ( 429, "too_many_ongoing_games" ) ->
+                        D.map TooManyOngoingGames (D.field "max" D.int)
+
+                    ( 422, "invalid_data" ) ->
+                        D.map InvalidData
+                            (D.field "errors"
+                                (D.list
+                                    (D.map2 Tuple.pair
+                                        (D.field "path" D.string)
+                                        (D.field "message" D.string)
+                                    )
+                                )
+                            )
+
+                    _ ->
+                        D.fail ("Unknown error: " ++ code)
+            )
+
+
+expectJson : (Result Error a -> msg) -> D.Decoder a -> Http.Expect msg
+expectJson toMsg decoder =
+    Http.expectStringResponse toMsg (fromResponse decoder)
+
+
+
 -- REQUESTS
 
 
 {-| Fetches the finished games. It is a task, to be combined with others, so the
 games are decoded by the caller's decoder.
 -}
-listGames : D.Decoder a -> Task Http.Error (List a)
+listGames : D.Decoder a -> Task Error (List a)
 listGames decoder =
     Http.task
         { method = "GET"
         , headers = []
         , url = "/api/games"
         , body = Http.emptyBody
-        , resolver = jsonResolver (D.list decoder)
+        , resolver = Http.stringResolver (fromResponse (D.list decoder))
         , timeout = Nothing
         }
 
 
-{-| Turns a response into a result, as `Http.expectJson` does for commands.
--}
-jsonResolver : D.Decoder a -> Http.Resolver Http.Error a
-jsonResolver decoder =
-    Http.stringResolver <|
-        \response ->
-            case response of
-                Http.BadUrl_ url ->
-                    Err (Http.BadUrl url)
-
-                Http.Timeout_ ->
-                    Err Http.Timeout
-
-                Http.NetworkError_ ->
-                    Err Http.NetworkError
-
-                Http.BadStatus_ metadata _ ->
-                    Err (Http.BadStatus metadata.statusCode)
-
-                Http.GoodStatus_ _ body ->
-                    D.decodeString decoder body
-                        |> Result.mapError (D.errorToString >> Http.BadBody)
-
-
-loadGame : GameId -> (Result Http.Error LoadedGame -> msg) -> Cmd msg
+loadGame : GameId -> (Result Error LoadedGame -> msg) -> Cmd msg
 loadGame (GameId gameId) toMsg =
     Http.get
         { url = "/api/games/" ++ gameId
-        , expect = Http.expectJson toMsg loadedGameDecoder
+        , expect = expectJson toMsg loadedGameDecoder
         }
 
 
 {-| Creates a game and plays its first move.
 -}
-startGame : Params -> Position -> (Result Http.Error StartedGame -> msg) -> Cmd msg
+startGame : Params -> Position -> (Result Error StartedGame -> msg) -> Cmd msg
 startGame params position toMsg =
     Http.post
         { url = "/api/games"
@@ -137,16 +199,16 @@ startGame params position toMsg =
                     , ( "number_of_bombs", E.int params.numberOfBombs )
                     , ( "first_move", encodePosition position )
                     ]
-        , expect = Http.expectJson toMsg startedGameDecoder
+        , expect = expectJson toMsg startedGameDecoder
         }
 
 
-playMove : GameId -> Position -> (Result Http.Error PlayedMove -> msg) -> Cmd msg
+playMove : GameId -> Position -> (Result Error PlayedMove -> msg) -> Cmd msg
 playMove (GameId gameId) position toMsg =
     Http.post
         { url = "/api/games/" ++ gameId ++ "/moves"
         , body = Http.jsonBody <| E.object [ ( "position", encodePosition position ) ]
-        , expect = Http.expectJson toMsg playedMoveDecoder
+        , expect = expectJson toMsg playedMoveDecoder
         }
 
 
@@ -156,10 +218,11 @@ playMove (GameId gameId) position toMsg =
 
 loadedGameDecoder : D.Decoder LoadedGame
 loadedGameDecoder =
-    D.map4 LoadedGame
+    D.map5 LoadedGame
         (D.field "state" statusDecoder)
         paramsDecoder
         (D.field "created_at" Iso8601.decoder)
+        maxDurationDecoder
         (D.field "moves" (D.list (optionalList "uncovered" uncoveredDecoder))
             |> D.map List.concat
         )
@@ -167,10 +230,20 @@ loadedGameDecoder =
 
 startedGameDecoder : D.Decoder StartedGame
 startedGameDecoder =
-    D.map3 StartedGame
+    D.map4 StartedGame
         (D.field "id" gameIdDecoder)
         (D.field "state" statusDecoder)
+        maxDurationDecoder
         (D.field "moves" (D.index 0 (D.field "uncovered" uncoveredDecoder)))
+
+
+{-| The number of seconds between a game's creation and its expiration.
+-}
+maxDurationDecoder : D.Decoder Int
+maxDurationDecoder =
+    D.map2 (\createdAt expiresAt -> (Time.posixToMillis expiresAt - Time.posixToMillis createdAt) // 1000)
+        (D.field "created_at" Iso8601.decoder)
+        (D.field "expires_at" Iso8601.decoder)
 
 
 playedMoveDecoder : D.Decoder PlayedMove

@@ -29,7 +29,8 @@ defmodule MinesweeperWeb.Game.GameView do
       height: height,
       bombs: bombs,
       state: state,
-      created_at: created_at
+      created_at: created_at,
+      expires_at: expires_at
     } = game
 
     %Move{position: [col, row], uncovered: uncovered, played_at: played_at} = first_move
@@ -47,7 +48,8 @@ defmodule MinesweeperWeb.Game.GameView do
           played_at: played_at
         }
       ],
-      created_at: created_at
+      created_at: created_at,
+      expires_at: expires_at
     }
   end
 
@@ -59,6 +61,7 @@ defmodule MinesweeperWeb.Game.GameView do
       bombs: bombs,
       state: state,
       created_at: created_at,
+      expires_at: expires_at,
       moves: moves
     } = game
 
@@ -81,6 +84,7 @@ defmodule MinesweeperWeb.Game.GameView do
       number_of_bombs: length(bombs),
       state: state,
       created_at: created_at,
+      expires_at: expires_at,
       moves:
         Enum.map(serialized_moves, fn move ->
           %Move{position: position, uncovered: uncovered} = move

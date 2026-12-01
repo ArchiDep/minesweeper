@@ -10,7 +10,6 @@ zone.
 import Api exposing (Status)
 import Html exposing (Html, div, h2, li, text, ul)
 import Html.Attributes exposing (class, id)
-import Http
 import Iso8601
 import Json.Decode as D
 import Task exposing (Task)
@@ -45,7 +44,7 @@ instead. The current offset is only used if the browser gives no zone name, or
 one that the database does not know.
 
 -}
-load : (Result Http.Error PreviousGames -> msg) -> Cmd msg
+load : (Result Api.Error PreviousGames -> msg) -> Cmd msg
 load toMsg =
     Task.map2 PreviousGames localZone (Api.listGames decoder)
         |> Task.attempt toMsg

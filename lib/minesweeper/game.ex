@@ -7,6 +7,7 @@ defmodule Minesweeper.Game do
   alias Ecto.Changeset
   alias Ecto.Enum
   alias Minesweeper.Game
+  alias Minesweeper.Limits
   alias Minesweeper.Move
   alias Minesweeper.Rules
 
@@ -20,17 +21,30 @@ defmodule Minesweeper.Game do
     field :first_move, {:array, :integer}, virtual: true
     field :state, Enum, values: [:ongoing, :win, :loss]
     field :bombs, {:array, {:array, :integer}}
+    field :expires_at, :utc_datetime_usec
     has_many :moves, Move
     timestamps inserted_at: :created_at
   end
 
-  def new(params) when is_map(params) do
+  @doc """
+  A new game, which expires after the given number of seconds.
+  """
+  def new(params, max_duration) when is_map(params) and is_integer(max_duration) do
+    max_size = Limits.max_board_size()
+
+    # The creation and expiration times are set together, so that the game lasts
+    # exactly the maximum duration.
+    now = DateTime.utc_now()
+
     changes =
       %Game{}
       |> cast(params, [:width, :height, :number_of_bombs, :first_move])
       |> validate_required([:width, :height, :number_of_bombs, :first_move])
-      |> validate_number(:width, greater_than_or_equal_to: 2, less_than_or_equal_to: 100)
-      |> validate_number(:height, greater_than_or_equal_to: 2, less_than_or_equal_to: 100)
+      |> validate_number(:width, greater_than_or_equal_to: 2, less_than_or_equal_to: max_size)
+      |> validate_number(:height, greater_than_or_equal_to: 2, less_than_or_equal_to: max_size)
+      |> put_change(:created_at, now)
+      |> put_change(:updated_at, now)
+      |> put_change(:expires_at, DateTime.add(now, max_duration, :second))
       |> validate_number(:number_of_bombs, greater_than_or_equal_to: 1)
       |> validate_change(:first_move, fn :first_move, first_move ->
         case first_move do

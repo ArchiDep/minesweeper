@@ -275,6 +275,11 @@ body::after {
   text-shadow: 3px 3px 0 var(--cyan);
 }
 
+.outcome-expired {
+  color: var(--yellow);
+  text-shadow: 3px 3px 0 var(--pink);
+}
+
 /* Heads-up display: the time and the number of bombs left. */
 
 .hud {
@@ -285,6 +290,7 @@ body::after {
 }
 
 .hud-time,
+.hud-left,
 .hud-bombs {
   min-width: 10rem;
   padding: 12px 16px;
@@ -301,6 +307,11 @@ body::after {
 .hud-time {
   color: var(--cyan);
   text-shadow: 2px 2px 0 rgb(5 217 232 / 0.35);
+}
+
+.hud-left {
+  color: var(--yellow);
+  text-shadow: 2px 2px 0 rgb(252 238 10 / 0.35);
 }
 
 .hud-bombs {
@@ -320,6 +331,12 @@ body::after {
 .board-busy {
   cursor: progress;
   filter: saturate(0.4) brightness(0.8);
+}
+
+/* An expired game's board can no longer be played. */
+.board-expired {
+  pointer-events: none;
+  filter: grayscale(1) brightness(0.6);
 }
 
 /*

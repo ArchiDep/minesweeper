@@ -4,6 +4,7 @@ defmodule MinesweeperWeb.Errors.ErrorsView do
   embed_templates "./*"
 
   alias Ecto.Changeset
+  alias Minesweeper.Game
 
   import Phoenix.Controller, only: [status_message_from_template: 1]
 
@@ -11,6 +12,20 @@ defmodule MinesweeperWeb.Errors.ErrorsView do
     %{
       "code" => "resource_not_found",
       "resource" => Atom.to_string(resource)
+    }
+  end
+
+  def render("410.json", %{game: %Game{created_at: created_at, expires_at: expires_at}}) do
+    %{
+      "code" => "game_expired",
+      "max_duration" => DateTime.diff(expires_at, created_at, :second)
+    }
+  end
+
+  def render("429.json", %{max: max}) when is_integer(max) do
+    %{
+      "code" => "too_many_ongoing_games",
+      "max" => max
     }
   end
 

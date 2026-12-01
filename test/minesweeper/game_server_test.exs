@@ -45,6 +45,7 @@ defmodule Minesweeper.GameServerTest do
              state: :ongoing,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
   end
@@ -110,6 +111,7 @@ defmodule Minesweeper.GameServerTest do
              state: :win,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
   end
@@ -166,6 +168,7 @@ defmodule Minesweeper.GameServerTest do
              state: :loss,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
   end
@@ -231,6 +234,7 @@ defmodule Minesweeper.GameServerTest do
              state: :win,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
   end
@@ -307,6 +311,7 @@ defmodule Minesweeper.GameServerTest do
              state: :ongoing,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
 
@@ -343,6 +348,7 @@ defmodule Minesweeper.GameServerTest do
              state: :win,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
   end
@@ -436,6 +442,7 @@ defmodule Minesweeper.GameServerTest do
              state: :win,
              bombs: bombs,
              created_at: game.created_at,
+             expires_at: game.expires_at,
              updated_at: updated_game.updated_at
            }
   end
@@ -464,7 +471,7 @@ defmodule Minesweeper.GameServerTest do
     # Otherwise a warning might be printed because the game initialization query
     # is still running when the test shuts down. See
     # https://hexdocs.pm/ecto_sql/3.7.0/Ecto.Adapters.SQL.Sandbox.html#module-owner-exited.
-    assert {:ok, %Move{}} = GameServer.play(game.id, [1, 1])
+    assert {:ok, %Move{}} = GameServer.play(game.id, [3, 3])
   end
 
   @tag capture_log: true
@@ -521,5 +528,40 @@ defmodule Minesweeper.GameServerTest do
     assert {:ok, _} = GameServer.start_link(game.id)
 
     assert {:error, {:game_error, :position_outside_board}} = GameServer.play(game.id, [4, 3])
+  end
+
+  test "the server stops once the game ends" do
+    game = insert(:game, [width: 3, height: 3, bombs: [[1, 1]]], returning: [:id])
+    pid = start_link_supervised!({GameServer, game.id})
+    ref = Process.monitor(pid)
+
+    assert {:ok, %Move{game: %Game{state: :loss}}} = GameServer.play(game.id, [1, 1])
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+  end
+
+  test "cannot play in an expired game, and the server stops" do
+    game =
+      insert(
+        :game,
+        [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]], expires_at: DateTime.utc_now()],
+        returning: [:id]
+      )
+
+    pid = start_link_supervised!({GameServer, game.id})
+    ref = Process.monitor(pid)
+
+    assert {:error, {:game_expired, %Game{id: id}}} = GameServer.play(game.id, [3, 3])
+    assert id == game.id
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    assert Repo.get(Game, game.id)
+  end
+
+  test "cannot play an uncovered cell again" do
+    game = insert(:game, [width: 3, height: 3, bombs: [[1, 2], [2, 1], [2, 2]]], returning: [:id])
+    insert(:move, game: game, position: [1, 1])
+    start_link_supervised!({GameServer, game.id})
+
+    assert {:error, {:game_error, :position_already_uncovered}} =
+             GameServer.play(game.id, [1, 1])
   end
 end

@@ -18,6 +18,27 @@ defmodule Minesweeper.Config do
     )
   end
 
+  def max_completed_games!() do
+    env_config_value!(Minesweeper.Limits, :max_completed_games,
+      desc: "Maximum number of completed games",
+      coerce: &parse_env_integer(&1, &2, 0, 1_000_000)
+    )
+  end
+
+  def max_game_duration!() do
+    env_config_value!(Minesweeper.Limits, :max_game_duration,
+      desc: "Maximum duration of a game in seconds",
+      coerce: &parse_env_integer(&1, &2, 1, 31_536_000)
+    )
+  end
+
+  def max_ongoing_games!() do
+    env_config_value!(Minesweeper.Limits, :max_ongoing_games,
+      desc: "Maximum number of ongoing games",
+      coerce: &parse_env_integer(&1, &2, 1, 1_000_000)
+    )
+  end
+
   def port!() do
     env_config_value!(MinesweeperWeb.Endpoint, [:http, :port],
       env_aliases: ["PORT"],
@@ -130,7 +151,7 @@ defmodule Minesweeper.Config do
       when parsed >= min and parsed <= max ->
         parsed
 
-      :error ->
+      _ ->
         raise """
         Environment variable $#{env_var} must be an integer between #{min} and #{max}.
         """

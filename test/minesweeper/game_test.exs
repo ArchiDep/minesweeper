@@ -40,7 +40,25 @@ defmodule Minesweeper.GameTest do
     end
   end
 
-  defp errors_for(params) when is_map(params), do: errors(Game.new(params))
+  test "the width must be less than or equal to 50" do
+    assert %{
+             width: %{validation: :number, kind: :less_than_or_equal_to, number: 50}
+           } = errors_for(Map.put(@valid_params, "width", 51))
+  end
+
+  test "the height must be less than or equal to 50" do
+    assert %{
+             height: %{validation: :number, kind: :less_than_or_equal_to, number: 50}
+           } = errors_for(Map.put(@valid_params, "height", 51))
+  end
+
+  test "a game expires after the given duration" do
+    changeset = Game.new(@valid_params, 600)
+    created_at = Changeset.get_change(changeset, :created_at)
+    assert DateTime.diff(Changeset.get_change(changeset, :expires_at), created_at) == 600
+  end
+
+  defp errors_for(params) when is_map(params), do: errors(Game.new(params, 3600))
 
   defp errors(%Changeset{} = changeset) do
     changeset.errors

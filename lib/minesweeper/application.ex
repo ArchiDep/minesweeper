@@ -6,6 +6,8 @@ defmodule Minesweeper.Application do
   use Application
 
   def start(_type, _args) do
+    Minesweeper.Limits.log_configuration()
+
     children = [
       # Start the Ecto repository
       Minesweeper.Repo,

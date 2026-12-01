@@ -12,6 +12,16 @@ config :minesweeper,
 # Configure the database connection URL.
 config :minesweeper, Minesweeper.Repo, url: "ecto://minesweeper@localhost/minesweeper"
 
+# Configure the limits that keep the database from growing indefinitely.
+config :minesweeper, Minesweeper.Limits,
+  # Games that have neither been won nor lost yet. No new game can be started
+  # while this many are ongoing.
+  max_ongoing_games: 100,
+  # Seconds after which a game expires, can no longer be played, and is deleted.
+  max_game_duration: 3600,
+  # Won and lost games that are kept. Older ones are deleted when a game ends.
+  max_completed_games: 20
+
 # Configure the web endpoint.
 config :minesweeper, MinesweeperWeb.Endpoint,
   adapter: Bandit.PhoenixAdapter,

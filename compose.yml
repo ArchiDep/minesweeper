@@ -15,6 +15,12 @@ services:
       MINESWEEPER_DATABASE_URL: ecto://minesweeper:${MINESWEEPER_DATABASE_PASSWORD:?Set MINESWEEPER_DATABASE_PASSWORD}@db/minesweeper
       MINESWEEPER_SECRET_KEY_BASE: ${MINESWEEPER_SECRET_KEY_BASE:?Set MINESWEEPER_SECRET_KEY_BASE}
       MINESWEEPER_URL: http://localhost:${MINESWEEPER_HTTP_PORT:-3000}
+      # Optional limits, passed through when set, for example in the ".env" file.
+      # The application uses its defaults for those that are not (see the
+      # README).
+      MINESWEEPER_MAX_COMPLETED_GAMES:
+      MINESWEEPER_MAX_GAME_DURATION:
+      MINESWEEPER_MAX_ONGOING_GAMES:
     networks:
       - app
       - db

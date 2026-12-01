@@ -18,7 +18,7 @@ import Board exposing (Board, Cell(..), Position)
 import Browser
 import Clock exposing (Clock)
 import Html exposing (Html, button, div, img, p, span, table, tbody, td, text, tr)
-import Html.Attributes exposing (alt, attribute, class, classList, id, src, type_)
+import Html.Attributes exposing (alt, attribute, class, id, src, type_)
 import Html.Events exposing (onClick, preventDefaultOn)
 import Http
 import Json.Decode as D
@@ -53,15 +53,16 @@ type Model
     | Ready ReadyGame
     | Playing PlayingGame
     | Finished FinishedGame
+    | Expired ExpiredGame
 
 
 type alias PreviousGames =
-    Loader (Result Http.Error PreviousGame.PreviousGames)
+    Loader (Result Api.Error PreviousGame.PreviousGames)
 
 
 type alias ResumingGame =
     { stored : StoredGame
-    , loader : Loader (Result Http.Error Api.LoadedGame)
+    , loader : Loader (Result Api.Error Api.LoadedGame)
     , previousGames : PreviousGames
     }
 
@@ -81,7 +82,7 @@ being sent. When it failed, the player sees why and can click again.
 -}
 type Start
     = NotStarted
-    | Starting (Loader (Result Http.Error Api.StartedGame))
+    | Starting (Loader (Result Api.Error Api.StartedGame))
     | StartFailed String
 
 
@@ -90,6 +91,9 @@ type alias PlayingGame =
     , params : Params
     , board : Board
     , clock : Clock
+
+    -- The number of seconds after which the game expires.
+    , maxDuration : Int
 
     -- The last move.
     , request : Request
@@ -117,6 +121,15 @@ type alias FinishedGame =
 type Outcome
     = Win
     | Loss
+
+
+{-| A game that lasted longer than its maximum duration in seconds. Its board is
+unknown if it expired while the player was away.
+-}
+type alias ExpiredGame =
+    { board : Maybe ( Params, Board )
+    , maxDuration : Int
+    }
 
 
 {-| What is saved in local storage while a game is ongoing.
@@ -168,16 +181,16 @@ type Msg
     = Configure Params
     | Uncover Position
     | ToggleFlag Position
-    | PreviousGamesLoaded (Result Http.Error PreviousGame.PreviousGames)
+    | PreviousGamesLoaded (Result Api.Error PreviousGame.PreviousGames)
     | PreviousGamesDelayElapsed
-    | GameLoaded (Result Http.Error Api.LoadedGame)
-    | GameStarted (Result Http.Error Api.StartedGame)
+    | GameLoaded (Result Api.Error Api.LoadedGame)
+    | GameStarted (Result Api.Error Api.StartedGame)
       -- The minimum duration of the game's progress bar has elapsed, whether it
       -- is loading a saved game or the first move.
     | GameDelayElapsed
       -- The game was created and the clock can start.
     | StartedAt Api.StartedGame Time.Posix
-    | MovePlayed (Result Http.Error Api.PlayedMove)
+    | MovePlayed (Result Api.Error Api.PlayedMove)
     | Tick Time.Posix
     | PlayAgain
 
@@ -221,7 +234,8 @@ update msg model =
             start Loader.elapse game
 
         ( Uncover position, Playing game ) ->
-            if game.request == Pending then
+            if game.request == Pending || isRevealed position game.board then
+                -- The server refuses to uncover a cell twice.
                 ( model, Cmd.none )
 
             else
@@ -244,6 +258,7 @@ update msg model =
                     , params = game.params
                     , board = Board.reveal started.uncovered game.board
                     , clock = Clock.start time
+                    , maxDuration = started.maxDuration
                     , request = Idle
                     }
             in
@@ -264,15 +279,33 @@ update msg model =
                 Api.Lost ->
                     ( finish Loss game.params board move.bombs, saveGame E.null )
 
+        ( MovePlayed (Err (Api.GameExpired maxDuration)), Playing game ) ->
+            expire { game | maxDuration = maxDuration }
+
+        ( MovePlayed (Err Api.GameNotFound), Playing game ) ->
+            -- Expired games are deleted when a new game is started.
+            expire game
+
         ( MovePlayed (Err error), Playing game ) ->
             ( Playing { game | request = Failed (errorMessage error) }, Cmd.none )
 
         ( Tick time, Playing game ) ->
-            ( Playing { game | clock = Clock.tick time game.clock }, Cmd.none )
+            let
+                newGame =
+                    { game | clock = Clock.tick time game.clock }
+            in
+            if Clock.isPast game.maxDuration newGame.clock then
+                expire newGame
+
+            else
+                ( Playing newGame, Cmd.none )
 
         ( PlayAgain, Finished _ ) ->
             -- The previous games are fetched again, to list the game that just
             -- ended.
+            Tuple.mapFirst Choosing loadPreviousGames
+
+        ( PlayAgain, Expired _ ) ->
             Tuple.mapFirst Choosing loadPreviousGames
 
         _ ->
@@ -315,6 +348,7 @@ resume game =
                                 |> Board.reveal loaded.uncovered
                                 |> Board.withFlags game.stored.flagged
                         , clock = Clock.start loaded.createdAt
+                        , maxDuration = loaded.maxDuration
                         , request = Idle
                         }
                     , Task.perform Tick Time.now
@@ -323,13 +357,20 @@ resume game =
                 _ ->
                     ( Choosing game.previousGames, saveGame E.null )
 
+        Just (Err (Api.GameExpired maxDuration)) ->
+            ( Expired { board = Nothing, maxDuration = maxDuration }, saveGame E.null )
+
+        Just (Err Api.GameNotFound) ->
+            -- The saved game was deleted after it expired.
+            ( Choosing game.previousGames, saveGame E.null )
+
         Just (Err _) ->
             ( Choosing game.previousGames, Cmd.none )
 
 
 {-| Updates the first move's progress, and plays it once it is loaded.
 -}
-start : (Loader (Result Http.Error Api.StartedGame) -> Loader (Result Http.Error Api.StartedGame)) -> ReadyGame -> ( Model, Cmd Msg )
+start : (Loader (Result Api.Error Api.StartedGame) -> Loader (Result Api.Error Api.StartedGame)) -> ReadyGame -> ( Model, Cmd Msg )
 start change game =
     case game.start of
         Starting loader ->
@@ -367,8 +408,69 @@ start change game =
             ( Ready game, Cmd.none )
 
 
-errorMessage : Http.Error -> String
+{-| Ends a game that lasted longer than its maximum duration. It is no longer
+saved, since it can no longer be played.
+-}
+expire : PlayingGame -> ( Model, Cmd Msg )
+expire game =
+    ( Expired { board = Just ( game.params, game.board ), maxDuration = game.maxDuration }
+    , saveGame E.null
+    )
+
+
+isRevealed : Position -> Board -> Bool
+isRevealed position board =
+    case Board.get position board of
+        Revealed _ ->
+            True
+
+        _ ->
+            False
+
+
+errorMessage : Api.Error -> String
 errorMessage error =
+    case error of
+        Api.TooManyOngoingGames max ->
+            "Too many games are being played right now (at most "
+                ++ String.fromInt max
+                ++ "). Please try again in a few minutes."
+
+        Api.InvalidData errors ->
+            let
+                boardErrors =
+                    List.filterMap
+                        (\( path, message ) ->
+                            case path of
+                                "/width" ->
+                                    Just ("its width " ++ message)
+
+                                "/height" ->
+                                    Just ("its height " ++ message)
+
+                                _ ->
+                                    Nothing
+                        )
+                        errors
+            in
+            if List.isEmpty boardErrors then
+                "The server refused this game as invalid."
+
+            else
+                "This board cannot be created: " ++ String.join " and " boardErrors ++ "."
+
+        Api.GameExpired maxDuration ->
+            "This game has expired. Games can last at most " ++ Clock.formatDuration maxDuration ++ "."
+
+        Api.GameNotFound ->
+            "This game no longer exists."
+
+        Api.HttpError httpError ->
+            httpErrorMessage httpError
+
+
+httpErrorMessage : Http.Error -> String
+httpErrorMessage error =
     case error of
         Http.NetworkError ->
             "The server could not be reached. Check your connection and try again."
@@ -462,7 +564,13 @@ view model =
                         _ ->
                             False
             in
-            viewGame starting
+            viewGame
+                (if starting then
+                    "board-busy"
+
+                 else
+                    ""
+                )
                 (viewBoard game.params (viewCell game.board))
                 (viewError
                     (case game.start of
@@ -472,7 +580,7 @@ view model =
                         _ ->
                             Nothing
                     )
-                    ++ [ viewHud "Ready" (bombsLeft game.params game.board)
+                    ++ [ viewHud "Ready" Nothing (bombsLeft game.params game.board)
                        , if starting then
                             Loader.view "Starting game"
 
@@ -482,7 +590,7 @@ view model =
                 )
 
         Playing game ->
-            viewGame False
+            viewGame ""
                 (viewBoard game.params (viewCell game.board))
                 (viewError
                     (case game.request of
@@ -492,7 +600,9 @@ view model =
                         _ ->
                             Nothing
                     )
-                    ++ [ viewHud (Clock.elapsed game.clock) (bombsLeft game.params game.board)
+                    ++ [ viewHud (Clock.elapsed game.clock)
+                            (Just (Clock.remaining game.maxDuration game.clock ++ " left"))
+                            (bombsLeft game.params game.board)
                        , p [ class "hint" ]
                             [ text "Revealed cells shows the number of adjacent bombs. Reveal all cells without bombs to win. Right-click a cell to flag it as a potential bomb." ]
                        ]
@@ -507,7 +617,7 @@ view model =
                     else
                         viewCell game.board position
             in
-            viewGame False
+            viewGame ""
                 (viewBoard game.params viewFinishedCell)
                 [ case game.outcome of
                     Win ->
@@ -518,14 +628,35 @@ view model =
                 , button [ type_ "button", class "button button-cyan", onClick PlayAgain ] [ text "Play again" ]
                 ]
 
+        Expired game ->
+            let
+                status =
+                    [ p [ class "outcome outcome-expired" ] [ text "Game expired" ]
+                    , p [ class "hint" ]
+                        [ text
+                            ("Games can last at most "
+                                ++ Clock.formatDuration game.maxDuration
+                                ++ ". This one can no longer be played."
+                            )
+                        ]
+                    , button [ type_ "button", class "button button-cyan", onClick PlayAgain ] [ text "Play again" ]
+                    ]
+            in
+            case game.board of
+                Just ( params, board ) ->
+                    viewGame "board-expired" (viewBoard params (viewCell board)) status
 
-{-| The board, then the game's status. The board is dimmed while the first move
-is being sent.
+                Nothing ->
+                    div [ class "screen" ] [ div [ class "status" ] status ]
+
+
+{-| The board, with an additional class such as "board-busy", then the game's
+status.
 -}
-viewGame : Bool -> Html Msg -> List (Html Msg) -> Html Msg
-viewGame busy board status =
+viewGame : String -> Html Msg -> List (Html Msg) -> Html Msg
+viewGame boardClass board status =
     div [ class "screen" ]
-        [ div [ classList [ ( "board", True ), ( "board-busy", busy ) ] ] [ board ]
+        [ div [ class ("board " ++ boardClass) ] [ board ]
         , div [ class "status" ] status
         ]
 
@@ -540,14 +671,18 @@ viewError error =
             []
 
 
-{-| The time, or "Ready" before the game starts, and the number of bombs left.
+{-| The time, or "Ready" before the game starts, the time left before the game
+expires once it has started, and the number of bombs left.
 -}
-viewHud : String -> String -> Html msg
-viewHud time bombs =
+viewHud : String -> Maybe String -> String -> Html msg
+viewHud time timeLeft bombs =
     div [ class "hud" ]
-        [ span [ class "hud-time" ] [ text time ]
-        , span [ class "hud-bombs" ] [ text bombs ]
-        ]
+        (List.filterMap identity
+            [ Just (span [ class "hud-time" ] [ text time ])
+            , Maybe.map (\left -> span [ class "hud-left" ] [ text left ]) timeLeft
+            , Just (span [ class "hud-bombs" ] [ text bombs ])
+            ]
+        )
 
 
 viewDifficultyChooser : Html Msg

@@ -13,7 +13,8 @@ defmodule Minesweeper.Factory do
       width: width,
       height: height,
       state: :ongoing,
-      bombs: Board.all_positions(30, 16) |> Enum.shuffle() |> Enum.take(99)
+      bombs: Board.all_positions(30, 16) |> Enum.shuffle() |> Enum.take(99),
+      expires_at: DateTime.add(DateTime.utc_now(), 1, :hour)
     }
   end
 
