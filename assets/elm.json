@@ -12,6 +12,7 @@
             "elm/http": "2.0.0",
             "elm/json": "1.1.4",
             "elm/time": "1.0.0",
+            "justinmimbs/timezone-data": "11.1.2",
             "rtfeldman/elm-iso8601-date-strings": "1.1.4"
         },
         "indirect": {

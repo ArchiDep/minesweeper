@@ -9,6 +9,12 @@ defmodule MinesweeperWeb.Game.GameController do
 
   action_fallback FallbackController
 
+  def index(conn, _params) do
+    with {:ok, games} <- Minesweeper.list_games() do
+      render(conn, "index.json", %{games: games})
+    end
+  end
+
   def create(conn, params) do
     with {:ok, %{game: game, first_move: first_move}} <- Minesweeper.start_game(params) do
       conn

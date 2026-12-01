@@ -11,9 +11,6 @@
     "test": "elm-test",
     "watch": "node build.mjs --watch"
   },
-  "dependencies": {
-    "bootstrap": "^5.3.9"
-  },
   "devDependencies": {
     "elm": "^0.19.3-0",
     "elm-format": "^0.8.8",

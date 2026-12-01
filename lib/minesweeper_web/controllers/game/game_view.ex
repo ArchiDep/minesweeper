@@ -5,6 +5,23 @@ defmodule MinesweeperWeb.Game.GameView do
   alias Minesweeper.Move
   alias Minesweeper.Rules
 
+  @doc """
+  Renders the finished games listed when the page loads, without their bombs or
+  moves, which only matter to count them.
+  """
+  def render("index.json", %{games: games}) do
+    Enum.map(games, fn %Game{} = game ->
+      %{
+        width: game.width,
+        height: game.height,
+        state: game.state,
+        number_of_bombs: length(game.bombs),
+        number_of_moves: length(game.moves),
+        updated_at: game.updated_at
+      }
+    end)
+  end
+
   def render("create.json", %{game: game, first_move: first_move}) do
     %Game{
       id: id,

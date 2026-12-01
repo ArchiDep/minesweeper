@@ -1,46 +1,593 @@
-@import 'bootstrap/dist/css/bootstrap.min.css';
+/*
+ * Retro pixel theme with a cyberpunk palette. Borders and shadows are offset by
+ * whole "pixels" of 4px without blur, so that everything looks drawn on a
+ * low-resolution screen.
+ */
 
-table#game {
-  border-collapse: collapse;
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('/fonts/PressStart2P-Regular.ttf') format('truetype');
+  font-display: swap;
 }
 
-table#game td {
-  width: 24px;
-  height: 24px;
+@font-face {
+  font-family: 'VT323';
+  src: url('/fonts/VT323-Regular.ttf') format('truetype');
+  font-display: swap;
 }
 
-table#game td .flagged,
-table#game td .unknown,
-table#game td .uncovered,
-table#game td .bomb,
-table#game td .defused {
-  width: 100%;
-  height: 100%;
+:root {
+  --px: 4px;
+
+  --bg: #0b0221;
+  --panel: #1a0840;
+  --screen: #05010f;
+  --line: #3b1c7a;
+  --text: #d1f7ff;
+  --muted: #9a8fd0;
+
+  --cyan: #05d9e8;
+  --pink: #ff2a6d;
+  --yellow: #fcee0a;
+  --green: #00ff9f;
+  --violet: #b967ff;
+  --orange: #ff8f1f;
+
+  --font-pixel: 'Press Start 2P', ui-monospace, monospace;
+  --font-text: 'VT323', ui-monospace, monospace;
+
+  color-scheme: dark;
+}
+
+/* Base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 22px;
+  line-height: 1.2;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+img {
+  image-rendering: pixelated;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--cyan);
+}
+
+:focus-visible {
+  outline: var(--px) dashed var(--yellow);
+  outline-offset: var(--px);
+}
+
+/* A perspective grid fading towards the horizon, behind everything. */
+body::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  left: -50%;
+  right: -50%;
+  bottom: 0;
+  height: 45vh;
+  background:
+    linear-gradient(to bottom, transparent calc(100% - 2px), rgb(255 42 109 / 0.45) 0) 0 0 / 100% 40px,
+    linear-gradient(to right, transparent calc(100% - 2px), rgb(185 103 255 / 0.35) 0) 0 0 / 60px 100%;
+  transform: perspective(320px) rotateX(60deg);
+  transform-origin: bottom;
+  mask-image: linear-gradient(to bottom, transparent, black 70%);
+  pointer-events: none;
+}
+
+/* CRT scanlines over everything. */
+body::after {
+  content: '';
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.22) 0 2px, transparent 2px 4px);
+  pointer-events: none;
+}
+
+/* Header */
+
+.site-header {
+  padding: 20px 16px;
   text-align: center;
-  vertical-align: middle;
-  font-size: 90%;
+  background: var(--panel);
+  border-bottom: var(--px) solid var(--pink);
+  box-shadow: 0 var(--px) 0 0 var(--bg), 0 calc(2 * var(--px)) 0 0 var(--cyan);
 }
 
-table#game td .flagged {
-  background-color: #8b0000;
+.logo {
+  font-family: var(--font-pixel);
+  font-size: clamp(16px, 4vw, 28px);
+  color: var(--pink);
+  text-decoration: none;
+  text-transform: uppercase;
+  text-shadow: 3px 3px 0 var(--cyan);
 }
 
-table#game td .unknown {
-  background-color: #555555;
+.logo:hover {
+  color: var(--yellow);
 }
 
-table#game td .uncovered {
-  background-color: #eeeeee;
+.site-main {
+  padding: 16px 16px 96px;
 }
 
-table#game td .bomb img {
-  width: 90%;
-  height: 90%;
-  filter: invert(15%) sepia(88%) saturate(6736%) hue-rotate(358deg) brightness(112%) contrast(112%);
+/* Layout */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  margin-top: 40px;
 }
 
-table#game td .defused img {
-  width: 90%;
-  height: 90%;
-  filter: invert(24%) sepia(86%) saturate(3606%) hue-rotate(106deg) brightness(97%) contrast(107%);
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+}
+
+/*
+ * A panel with notched corners: four shadows of the border's color, one on each
+ * side, leave its corners empty.
+ */
+.panel {
+  --border: var(--violet);
+  margin: var(--px);
+  padding: 24px;
+  background: var(--panel);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--border),
+    0 var(--px) 0 0 var(--border),
+    calc(-1 * var(--px)) 0 0 0 var(--border),
+    var(--px) 0 0 0 var(--border);
+}
+
+.hint {
+  max-width: 34rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Buttons */
+
+.button {
+  --color: var(--cyan);
+  display: inline-block;
+  padding: 14px 18px;
+  border: 0;
+  background: var(--color);
+  color: var(--bg);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 0 rgb(0 0 0 / 0.35),
+    inset var(--px) var(--px) 0 0 rgb(255 255 255 / 0.45),
+    0 calc(1.5 * var(--px)) 0 0 rgb(0 0 0 / 0.6);
+}
+
+/* Hovering inverts the button: neon text and border on a dark screen. */
+.button:hover {
+  background: var(--screen);
+  color: var(--color);
+  box-shadow:
+    inset 0 0 0 var(--px) var(--color),
+    0 calc(1.5 * var(--px)) 0 0 rgb(0 0 0 / 0.6);
+}
+
+.button:active {
+  transform: translateY(var(--px));
+  box-shadow:
+    inset 0 0 0 var(--px) var(--color),
+    0 calc(0.5 * var(--px)) 0 0 rgb(0 0 0 / 0.6);
+}
+
+.button-large {
+  padding: 20px 24px;
+  font-size: 14px;
+}
+
+.button-cyan {
+  --color: var(--cyan);
+}
+
+.button-green {
+  --color: var(--green);
+}
+
+.button-yellow {
+  --color: var(--yellow);
+}
+
+.button-pink {
+  --color: var(--pink);
+}
+
+.difficulties {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+
+/* Messages */
+
+.error {
+  --border: var(--pink);
+  max-width: 34rem;
+  margin: var(--px);
+  padding: 12px 16px;
+  background: rgb(255 42 109 / 0.15);
+  color: var(--text);
+  text-align: center;
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--border),
+    0 var(--px) 0 0 var(--border),
+    calc(-1 * var(--px)) 0 0 0 var(--border),
+    var(--px) 0 0 0 var(--border);
+}
+
+.outcome {
+  font-family: var(--font-pixel);
+  font-size: clamp(18px, 4vw, 28px);
+  text-transform: uppercase;
+  animation: blink 0.5s steps(1) 4;
+}
+
+.outcome-win {
+  color: var(--green);
+  text-shadow: 3px 3px 0 var(--violet);
+}
+
+.outcome-loss {
+  color: var(--pink);
+  text-shadow: 3px 3px 0 var(--cyan);
+}
+
+/* Heads-up display: the time and the number of bombs left. */
+
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+
+.hud-time,
+.hud-bombs {
+  min-width: 10rem;
+  padding: 12px 16px;
+  background: var(--screen);
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  text-align: center;
+  text-transform: uppercase;
+  box-shadow:
+    inset var(--px) var(--px) 0 0 rgb(0 0 0 / 0.8),
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 0 var(--line);
+}
+
+.hud-time {
+  color: var(--cyan);
+  text-shadow: 2px 2px 0 rgb(5 217 232 / 0.35);
+}
+
+.hud-bombs {
+  color: var(--pink);
+  text-shadow: 2px 2px 0 rgb(255 42 109 / 0.35);
+}
+
+/* Board */
+
+/* Large boards scroll sideways on small screens. */
+.board {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: calc(2 * var(--px));
+}
+
+.board-busy {
+  cursor: progress;
+  filter: saturate(0.4) brightness(0.8);
+}
+
+/*
+ * Cells are as large as possible, up to 44px, for the board to fit the width of
+ * the screen and leave room for the status below it. Under 24px, they are too
+ * small to click, so large boards scroll sideways instead. Elm sets the number
+ * of columns and rows.
+ */
+table#game {
+  --cell: clamp(
+    24px,
+    min((100vw - 96px) / var(--columns, 9), (100vh - 320px) / var(--rows, 9)) - 2px,
+    44px
+  );
+  --border: var(--pink);
+  margin: var(--px);
+  border-collapse: separate;
+  border-spacing: 2px;
+  background: var(--line);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--border),
+    0 var(--px) 0 0 var(--border),
+    calc(-1 * var(--px)) 0 0 0 var(--border),
+    var(--px) 0 0 0 var(--border);
+}
+
+/* The minimum width keeps the table from squeezing its cells to fit. */
+table#game td {
+  min-width: var(--cell);
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+}
+
+table#game td > div {
+  display: grid;
+  place-items: center;
+  width: var(--cell);
+  height: var(--cell);
+  font-family: var(--font-pixel);
+  font-size: calc(var(--cell) * 0.4);
+}
+
+table#game .unknown,
+table#game .flagged {
+  background-color: #2b1263;
+  cursor: pointer;
+  box-shadow:
+    inset 3px 3px 0 0 rgb(5 217 232 / 0.4),
+    inset -3px -3px 0 0 rgb(0 0 0 / 0.5);
+}
+
+table#game .unknown:hover,
+table#game .flagged:hover {
+  background-color: #44208f;
+}
+
+table#game .flagged {
+  background-image: url('/images/flag.svg');
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 75%;
+  image-rendering: pixelated;
+}
+
+table#game .uncovered {
+  background: var(--screen);
+}
+
+/* Each number has its own color, and cells without adjacent bombs look empty. */
+table#game .uncovered[data-bombs='0'] {
+  color: transparent;
+}
+
+table#game .uncovered[data-bombs='1'] {
+  color: var(--cyan);
+}
+
+table#game .uncovered[data-bombs='2'] {
+  color: var(--green);
+}
+
+table#game .uncovered[data-bombs='3'] {
+  color: var(--pink);
+}
+
+table#game .uncovered[data-bombs='4'] {
+  color: var(--violet);
+}
+
+table#game .uncovered[data-bombs='5'] {
+  color: var(--yellow);
+}
+
+table#game .uncovered[data-bombs='6'] {
+  color: var(--orange);
+}
+
+table#game .uncovered[data-bombs='7'] {
+  color: var(--text);
+}
+
+table#game .uncovered[data-bombs='8'] {
+  color: var(--muted);
+}
+
+table#game .bomb {
+  background: var(--pink);
+  animation: blink 0.4s steps(1) 3;
+}
+
+table#game .defused {
+  background: var(--green);
+}
+
+table#game .bomb img,
+table#game .defused img {
+  width: 75%;
+  height: 75%;
+}
+
+/* Previous games */
+
+#previous-games {
+  width: min(100%, 40rem);
+}
+
+#previous-games h2 {
+  margin-bottom: 20px;
+  color: var(--yellow);
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+#previous-games ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#previous-games li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+/* A pixel square marks wins and losses. */
+#previous-games li::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+#previous-games li.won::before {
+  background: var(--green);
+}
+
+#previous-games li.lost::before {
+  background: var(--pink);
+}
+
+/*
+ * Progress bar. It fills in blocks up to 85% during the loader's minimum
+ * duration (set by Elm as --loader-duration), then creeps on, a block at a
+ * time, until what is loaded is shown.
+ */
+
+.loader {
+  width: min(100%, 360px);
+  text-align: center;
+}
+
+.loader-label {
+  margin-bottom: 16px;
+  color: var(--cyan);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.loader-label::after {
+  content: '_';
+  animation: blink 1s steps(1) infinite;
+}
+
+.loader-track {
+  --border: var(--cyan);
+  height: 28px;
+  margin: var(--px);
+  padding: var(--px);
+  background: var(--screen);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--border),
+    0 var(--px) 0 0 var(--border),
+    calc(-1 * var(--px)) 0 0 0 var(--border),
+    var(--px) 0 0 0 var(--border);
+}
+
+.loader-fill {
+  width: 0;
+  height: 100%;
+  background: repeating-linear-gradient(to right, var(--pink) 0 12px, transparent 12px 16px);
+  animation:
+    loader-fill var(--loader-duration, 1200ms) steps(14, end) forwards,
+    loader-creep 20s var(--loader-duration, 1200ms) steps(10, end) forwards;
+}
+
+@keyframes loader-fill {
+  from {
+    width: 0;
+  }
+
+  to {
+    width: 85%;
+  }
+}
+
+@keyframes loader-creep {
+  from {
+    width: 85%;
+  }
+
+  to {
+    width: 98%;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Error pages */
+
+.error-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  margin-top: 48px;
+  text-align: center;
+}
+
+.error-code {
+  color: var(--yellow);
+  font-family: var(--font-pixel);
+  font-size: 40px;
+  text-shadow: 4px 4px 0 var(--pink);
+}
+
+.error-page h1 {
+  color: var(--pink);
+  font-family: var(--font-pixel);
+  font-size: clamp(14px, 3vw, 20px);
+  font-weight: normal;
+  text-transform: uppercase;
+}
+
+/* The progress bars still fill, but nothing else blinks. */
+@media (prefers-reduced-motion: reduce) {
+  .outcome,
+  table#game .bomb,
+  .loader-label::after {
+    animation: none;
+  }
 }

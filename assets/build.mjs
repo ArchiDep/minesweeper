@@ -1,8 +1,9 @@
 // Builds the frontend into "../priv/static" with esbuild:
 //
 // * "js/app.js", which imports the Elm program, compiled with the plugin below.
-// * "css/app.css", which imports Bootstrap's styles.
-// * The files in "static", copied as they are.
+// * "css/app.css", the stylesheet.
+// * The files in "static", copied as they are. The stylesheet refers to some of
+//   them, such as fonts, by their absolute path, which is left as it is.
 //
 // Usage: node build.mjs [--production] [--watch]
 import { execFile } from 'node:child_process';
@@ -76,6 +77,7 @@ const options = {
   // Marking them as pure lets the minifier drop unused code, as recommended in
   // Elm's guide (https://guide.elm-lang.org/optimization/asset_size).
   pure: production ? ['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9'] : [],
+  external: ['/fonts/*', '/images/*'],
   plugins: [elmPlugin],
   logLevel: 'info'
 };

@@ -1,6 +1,6 @@
 module Api exposing
     ( GameId, Params, Status(..), LoadedGame, StartedGame, PlayedMove
-    , loadGame, startGame, playMove
+    , listGames, loadGame, startGame, playMove
     , loadedGameDecoder, startedGameDecoder, playedMoveDecoder
     , gameIdDecoder, encodeGameId, statusDecoder, positionDecoder, encodePosition
     )
@@ -8,7 +8,7 @@ module Api exposing
 {-| The backend's JSON API.
 
 @docs GameId, Params, Status, LoadedGame, StartedGame, PlayedMove
-@docs loadGame, startGame, playMove
+@docs listGames, loadGame, startGame, playMove
 @docs loadedGameDecoder, startedGameDecoder, playedMoveDecoder
 @docs gameIdDecoder, encodeGameId, statusDecoder, positionDecoder, encodePosition
 
@@ -19,6 +19,7 @@ import Http
 import Iso8601
 import Json.Decode as D
 import Json.Encode as E
+import Task exposing (Task)
 import Time
 
 
@@ -73,6 +74,45 @@ type alias PlayedMove =
 
 
 -- REQUESTS
+
+
+{-| Fetches the finished games. It is a task, to be combined with others, so the
+games are decoded by the caller's decoder.
+-}
+listGames : D.Decoder a -> Task Http.Error (List a)
+listGames decoder =
+    Http.task
+        { method = "GET"
+        , headers = []
+        , url = "/api/games"
+        , body = Http.emptyBody
+        , resolver = jsonResolver (D.list decoder)
+        , timeout = Nothing
+        }
+
+
+{-| Turns a response into a result, as `Http.expectJson` does for commands.
+-}
+jsonResolver : D.Decoder a -> Http.Resolver Http.Error a
+jsonResolver decoder =
+    Http.stringResolver <|
+        \response ->
+            case response of
+                Http.BadUrl_ url ->
+                    Err (Http.BadUrl url)
+
+                Http.Timeout_ ->
+                    Err Http.Timeout
+
+                Http.NetworkError_ ->
+                    Err Http.NetworkError
+
+                Http.BadStatus_ metadata _ ->
+                    Err (Http.BadStatus metadata.statusCode)
+
+                Http.GoodStatus_ _ body ->
+                    D.decodeString decoder body
+                        |> Result.mapError (D.errorToString >> Http.BadBody)
 
 
 loadGame : GameId -> (Result Http.Error LoadedGame -> msg) -> Cmd msg

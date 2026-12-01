@@ -21,6 +21,7 @@ defmodule MinesweeperWeb.Router do
   scope "/api", MinesweeperWeb do
     pipe_through :api
 
+    get "/games", Game.GameController, :index
     post "/games", Game.GameController, :create
     get "/games/:id", Game.GameController, :show
     post "/games/:id/moves", Game.GameController, :play

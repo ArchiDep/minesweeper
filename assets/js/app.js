@@ -1,6 +1,6 @@
 // The game itself is an Elm program (see "../elm/Main.elm"). This file starts
-// it with the data it needs, and saves the ongoing game in local storage when
-// the program asks for it, since Elm cannot access local storage itself.
+// it with the game saved in local storage, if any, and saves the ongoing game
+// when the program asks for it, since Elm cannot access local storage itself.
 import { Elm } from '../elm/Main.elm';
 
 const storageKey = 'minesweeper';
@@ -12,19 +12,9 @@ if (node) {
 }
 
 function startGame(node) {
-  // Elm has no time zone database, so the offset of the browser's time zone at
-  // the time of each game (which depends on daylight saving time) is added
-  // here, for the game to be displayed in local time.
-  const previousGames = JSON.parse(
-    document.getElementById('previous-games-data')?.textContent ?? '[]'
-  ).map(game => ({
-    ...game,
-    utc_offset: -new Date(game.updated_at).getTimezoneOffset()
-  }));
-
   const app = Elm.Main.init({
     node,
-    flags: { stored: readStoredGame(), previousGames }
+    flags: { stored: readStoredGame() }
   });
 
   app.ports.saveGame.subscribe(saveGame);

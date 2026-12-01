@@ -2,10 +2,14 @@ port module Main exposing (main)
 
 {-| The Minesweeper frontend.
 
-Phoenix renders the page layout and passes the previous games as flags. This
-program renders everything else: the difficulty chooser, the list of previous
-games, the board and the game status. It talks to the backend's JSON API, and
-asks JavaScript to save the ongoing game in local storage through a port.
+Phoenix renders the page layout, and this program renders everything else: the
+difficulty chooser, the list of previous games, the board and the game status.
+It talks to the backend's JSON API, and asks JavaScript to save the ongoing game
+in local storage through a port.
+
+Loading a saved game, the previous games or the first move of a game shows a
+progress bar for a minimum duration (see the `Loader` module). The following
+moves are shown as soon as the backend answers.
 
 -}
 
@@ -13,13 +17,14 @@ import Api exposing (GameId, Params)
 import Board exposing (Board, Cell(..), Position)
 import Browser
 import Clock exposing (Clock)
-import Html exposing (Html, button, div, img, p, table, tbody, td, text, tr)
-import Html.Attributes exposing (alt, attribute, class, id, src, type_)
+import Html exposing (Html, button, div, img, p, span, table, tbody, td, text, tr)
+import Html.Attributes exposing (alt, attribute, class, classList, id, src, type_)
 import Html.Events exposing (onClick, preventDefaultOn)
 import Http
 import Json.Decode as D
 import Json.Encode as E
-import PreviousGame exposing (PreviousGame)
+import Loader exposing (Loader)
+import PreviousGame
 import Set exposing (Set)
 import Task
 import Time
@@ -41,13 +46,24 @@ port saveGame : E.Value -> Cmd msg
 {-| Each state only holds the data that makes sense in it.
 -}
 type Model
-    = Choosing (List PreviousGame)
+    = Choosing PreviousGames
       -- A saved game is being fetched again. The previous games are kept in
       -- case it is over, or cannot be fetched.
-    | Loading (List PreviousGame)
+    | Resuming ResumingGame
     | Ready ReadyGame
     | Playing PlayingGame
     | Finished FinishedGame
+
+
+type alias PreviousGames =
+    Loader (Result Http.Error PreviousGame.PreviousGames)
+
+
+type alias ResumingGame =
+    { stored : StoredGame
+    , loader : Loader (Result Http.Error Api.LoadedGame)
+    , previousGames : PreviousGames
+    }
 
 
 {-| A board the player has chosen. The backend only creates the game with the
@@ -56,10 +72,17 @@ first move.
 type alias ReadyGame =
     { params : Params
     , board : Board
-
-    -- The first move, which creates the game.
-    , request : Request
+    , start : Start
     }
+
+
+{-| The first move, which creates the game. Clicks are ignored while it is
+being sent. When it failed, the player sees why and can click again.
+-}
+type Start
+    = NotStarted
+    | Starting (Loader (Result Http.Error Api.StartedGame))
+    | StartFailed String
 
 
 type alias PlayingGame =
@@ -96,12 +119,6 @@ type Outcome
     | Loss
 
 
-type alias Flags =
-    { stored : Maybe StoredGame
-    , previousGames : List PreviousGame
-    }
-
-
 {-| What is saved in local storage while a game is ongoing.
 -}
 type alias StoredGame =
@@ -111,20 +128,36 @@ type alias StoredGame =
 
 
 init : D.Value -> ( Model, Cmd Msg )
-init rawFlags =
+init flags =
     let
-        flags =
-            D.decodeValue flagsDecoder rawFlags
-                |> Result.withDefault { stored = Nothing, previousGames = [] }
+        ( previousGames, loadingPreviousGames ) =
+            loadPreviousGames
     in
-    case flags.stored of
+    case D.decodeValue flagsDecoder flags |> Result.withDefault Nothing of
         Just stored ->
-            ( Loading flags.previousGames
-            , Api.loadGame stored.gameId (GameLoaded stored)
+            let
+                ( loader, loadingGame ) =
+                    Loader.start GameDelayElapsed
+            in
+            ( Resuming { stored = stored, loader = loader, previousGames = previousGames }
+            , Cmd.batch
+                [ Api.loadGame stored.gameId GameLoaded
+                , loadingGame
+                , loadingPreviousGames
+                ]
             )
 
         Nothing ->
-            ( Choosing flags.previousGames, Cmd.none )
+            ( Choosing previousGames, loadingPreviousGames )
+
+
+loadPreviousGames : ( PreviousGames, Cmd Msg )
+loadPreviousGames =
+    let
+        ( loader, loading ) =
+            Loader.start PreviousGamesDelayElapsed
+    in
+    ( loader, Cmd.batch [ PreviousGame.load PreviousGamesLoaded, loading ] )
 
 
 
@@ -135,8 +168,13 @@ type Msg
     = Configure Params
     | Uncover Position
     | ToggleFlag Position
-    | GameLoaded StoredGame (Result Http.Error Api.LoadedGame)
+    | PreviousGamesLoaded (Result Http.Error PreviousGame.PreviousGames)
+    | PreviousGamesDelayElapsed
+    | GameLoaded (Result Http.Error Api.LoadedGame)
     | GameStarted (Result Http.Error Api.StartedGame)
+      -- The minimum duration of the game's progress bar has elapsed, whether it
+      -- is loading a saved game or the first move.
+    | GameDelayElapsed
       -- The game was created and the clock can start.
     | StartedAt Api.StartedGame Time.Posix
     | MovePlayed (Result Http.Error Api.PlayedMove)
@@ -147,15 +185,40 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
+        ( PreviousGamesLoaded previousGames, _ ) ->
+            ( updatePreviousGames (Loader.receive previousGames) model, Cmd.none )
+
+        ( PreviousGamesDelayElapsed, _ ) ->
+            ( updatePreviousGames Loader.elapse model, Cmd.none )
+
         ( Configure params, Choosing _ ) ->
-            ( Ready { params = params, board = Board.empty, request = Idle }, Cmd.none )
+            ( Ready { params = params, board = Board.empty, start = NotStarted }, Cmd.none )
+
+        ( GameLoaded loaded, Resuming game ) ->
+            resume { game | loader = Loader.receive loaded game.loader }
+
+        ( GameDelayElapsed, Resuming game ) ->
+            resume { game | loader = Loader.elapse game.loader }
 
         ( Uncover position, Ready game ) ->
-            if game.request == Pending then
-                ( model, Cmd.none )
+            case game.start of
+                Starting _ ->
+                    ( model, Cmd.none )
 
-            else
-                ( Ready { game | request = Pending }, Api.startGame game.params position GameStarted )
+                _ ->
+                    let
+                        ( loader, loading ) =
+                            Loader.start GameDelayElapsed
+                    in
+                    ( Ready { game | start = Starting loader }
+                    , Cmd.batch [ Api.startGame game.params position GameStarted, loading ]
+                    )
+
+        ( GameStarted started, Ready game ) ->
+            start (Loader.receive started) game
+
+        ( GameDelayElapsed, Ready game ) ->
+            start Loader.elapse game
 
         ( Uncover position, Playing game ) ->
             if game.request == Pending then
@@ -173,46 +236,6 @@ update msg model =
                     { game | board = Board.toggleFlag position game.board }
             in
             ( Playing newGame, persist newGame )
-
-        ( GameLoaded stored (Ok loaded), Loading previousGames ) ->
-            case loaded.status of
-                Api.Ongoing ->
-                    ( Playing
-                        { id = stored.gameId
-                        , params = loaded.params
-                        , board =
-                            Board.empty
-                                |> Board.reveal loaded.uncovered
-                                |> Board.withFlags stored.flagged
-                        , clock = Clock.start loaded.createdAt
-                        , request = Idle
-                        }
-                    , Task.perform Tick Time.now
-                    )
-
-                _ ->
-                    ( Choosing previousGames, saveGame E.null )
-
-        ( GameLoaded _ (Err _), Loading previousGames ) ->
-            ( Choosing previousGames, Cmd.none )
-
-        ( GameStarted (Ok started), Ready game ) ->
-            let
-                board =
-                    Board.reveal started.uncovered game.board
-            in
-            case started.status of
-                Api.Ongoing ->
-                    ( model, Task.perform (StartedAt started) Time.now )
-
-                Api.Won ->
-                    ( finish Win game.params board [], Cmd.none )
-
-                Api.Lost ->
-                    ( finish Loss game.params board [], Cmd.none )
-
-        ( GameStarted (Err error), Ready game ) ->
-            ( Ready { game | request = Failed (errorMessage error) }, Cmd.none )
 
         ( StartedAt started time, Ready game ) ->
             let
@@ -248,14 +271,100 @@ update msg model =
             ( Playing { game | clock = Clock.tick time game.clock }, Cmd.none )
 
         ( PlayAgain, Finished _ ) ->
-            -- The previous games are only rendered when the page loads, so the
-            -- list is not shown again.
-            ( Choosing [], Cmd.none )
+            -- The previous games are fetched again, to list the game that just
+            -- ended.
+            Tuple.mapFirst Choosing loadPreviousGames
 
         _ ->
             -- The message belongs to another state, such as a tick that arrives
-            -- after the game is over.
+            -- after the game is over, or previous games that arrive after the
+            -- player has chosen a board.
             ( model, Cmd.none )
+
+
+updatePreviousGames : (PreviousGames -> PreviousGames) -> Model -> Model
+updatePreviousGames change model =
+    case model of
+        Choosing previousGames ->
+            Choosing (change previousGames)
+
+        Resuming game ->
+            Resuming { game | previousGames = change game.previousGames }
+
+        _ ->
+            model
+
+
+{-| Resumes the saved game once it is loaded, unless it is over or cannot be
+fetched, in which case the player chooses a new board.
+-}
+resume : ResumingGame -> ( Model, Cmd Msg )
+resume game =
+    case Loader.result game.loader of
+        Nothing ->
+            ( Resuming game, Cmd.none )
+
+        Just (Ok loaded) ->
+            case loaded.status of
+                Api.Ongoing ->
+                    ( Playing
+                        { id = game.stored.gameId
+                        , params = loaded.params
+                        , board =
+                            Board.empty
+                                |> Board.reveal loaded.uncovered
+                                |> Board.withFlags game.stored.flagged
+                        , clock = Clock.start loaded.createdAt
+                        , request = Idle
+                        }
+                    , Task.perform Tick Time.now
+                    )
+
+                _ ->
+                    ( Choosing game.previousGames, saveGame E.null )
+
+        Just (Err _) ->
+            ( Choosing game.previousGames, Cmd.none )
+
+
+{-| Updates the first move's progress, and plays it once it is loaded.
+-}
+start : (Loader (Result Http.Error Api.StartedGame) -> Loader (Result Http.Error Api.StartedGame)) -> ReadyGame -> ( Model, Cmd Msg )
+start change game =
+    case game.start of
+        Starting loader ->
+            let
+                newLoader =
+                    change loader
+
+                newGame =
+                    { game | start = Starting newLoader }
+            in
+            case Loader.result newLoader of
+                Nothing ->
+                    ( Ready newGame, Cmd.none )
+
+                Just (Ok started) ->
+                    let
+                        board =
+                            Board.reveal started.uncovered game.board
+                    in
+                    case started.status of
+                        Api.Ongoing ->
+                            -- Clicks are still ignored until the clock starts.
+                            ( Ready newGame, Task.perform (StartedAt started) Time.now )
+
+                        Api.Won ->
+                            ( finish Win game.params board [], Cmd.none )
+
+                        Api.Lost ->
+                            ( finish Loss game.params board [], Cmd.none )
+
+                Just (Err error) ->
+                    ( Ready { game | start = StartFailed (errorMessage error) }, Cmd.none )
+
+        _ ->
+            ( Ready game, Cmd.none )
 
 
 errorMessage : Http.Error -> String
@@ -297,23 +406,20 @@ persist game =
 -- FLAGS
 
 
-{-| Local storage may hold anything, such as a game saved by an older version or
-edited by hand, so the stored game is decoded leniently: without a valid game
-id there is no game to resume, and invalid flags are dropped. Either way, the
-previous games are still shown.
+{-| The game saved in local storage, if any. Local storage may hold anything,
+such as a game saved by an older version or edited by hand, so it is decoded
+leniently: without a valid game id there is no game to resume, and invalid
+flags are dropped.
 -}
-flagsDecoder : D.Decoder Flags
+flagsDecoder : D.Decoder (Maybe StoredGame)
 flagsDecoder =
-    D.map2 Flags
-        (D.maybe
-            (D.field "stored"
-                (D.map2 StoredGame
-                    (D.field "gameId" Api.gameIdDecoder)
-                    (D.oneOf [ D.field "flagged" (D.list Api.positionDecoder), D.succeed [] ])
-                )
+    D.maybe
+        (D.field "stored"
+            (D.map2 StoredGame
+                (D.field "gameId" Api.gameIdDecoder)
+                (D.oneOf [ D.field "flagged" (D.list Api.positionDecoder), D.succeed [] ])
             )
         )
-        (D.field "previousGames" (D.list PreviousGame.decoder))
 
 
 
@@ -338,36 +444,57 @@ view : Model -> Html Msg
 view model =
     case model of
         Choosing previousGames ->
-            div []
+            div [ class "screen" ]
                 [ viewDifficultyChooser
-                , if List.isEmpty previousGames then
-                    text ""
-
-                  else
-                    PreviousGame.view previousGames
+                , viewPreviousGames previousGames
                 ]
 
-        Loading _ ->
-            text ""
+        Resuming _ ->
+            div [ class "screen" ] [ Loader.view "Loading game" ]
 
         Ready game ->
-            viewGame (viewBoard game.params (viewCell game.board))
-                (viewRequestError game.request
-                    ++ [ lead "text-info" "Ready"
-                       , lead "text-danger" (bombsLeft game.params game.board)
-                       , p [ class "text-center text-muted" ] [ text "Click on a cell to start the game." ]
+            let
+                starting =
+                    case game.start of
+                        Starting _ ->
+                            True
+
+                        _ ->
+                            False
+            in
+            viewGame starting
+                (viewBoard game.params (viewCell game.board))
+                (viewError
+                    (case game.start of
+                        StartFailed message ->
+                            Just message
+
+                        _ ->
+                            Nothing
+                    )
+                    ++ [ viewHud "Ready" (bombsLeft game.params game.board)
+                       , if starting then
+                            Loader.view "Starting game"
+
+                         else
+                            p [ class "hint" ] [ text "Click on a cell to start the game." ]
                        ]
                 )
 
         Playing game ->
-            viewGame (viewBoard game.params (viewCell game.board))
-                (viewRequestError game.request
-                    ++ [ lead "text-info" (Clock.elapsed game.clock)
-                       , lead "text-danger" (bombsLeft game.params game.board)
-                       , div [ class "col-6 offset-3" ]
-                            [ p [ class "text-center text-muted" ]
-                                [ text "Revealed cells shows the number of adjacent bombs. Reveal all cells without bombs to win. Right-click a cell to flag it as a potential bomb." ]
-                            ]
+            viewGame False
+                (viewBoard game.params (viewCell game.board))
+                (viewError
+                    (case game.request of
+                        Failed message ->
+                            Just message
+
+                        _ ->
+                            Nothing
+                    )
+                    ++ [ viewHud (Clock.elapsed game.clock) (bombsLeft game.params game.board)
+                       , p [ class "hint" ]
+                            [ text "Revealed cells shows the number of adjacent bombs. Reveal all cells without bombs to win. Right-click a cell to flag it as a potential bomb." ]
                        ]
                 )
 
@@ -380,61 +507,95 @@ view model =
                     else
                         viewCell game.board position
             in
-            viewGame (viewBoard game.params viewFinishedCell)
+            viewGame False
+                (viewBoard game.params viewFinishedCell)
                 [ case game.outcome of
                     Win ->
-                        lead "text-success" "You win!"
+                        p [ class "outcome outcome-win" ] [ text "You win!" ]
 
                     Loss ->
-                        lead "text-danger" "You lose."
-                , button [ type_ "button", class "btn btn-primary", onClick PlayAgain ] [ text "Play again" ]
+                        p [ class "outcome outcome-loss" ] [ text "You lose." ]
+                , button [ type_ "button", class "button button-cyan", onClick PlayAgain ] [ text "Play again" ]
                 ]
 
 
-viewGame : Html Msg -> List (Html Msg) -> Html Msg
-viewGame board status =
-    div [ class "d-flex flex-column justify-content-center align-items-center" ]
-        [ board
-        , div [ class "mt-5" ] status
+{-| The board, then the game's status. The board is dimmed while the first move
+is being sent.
+-}
+viewGame : Bool -> Html Msg -> List (Html Msg) -> Html Msg
+viewGame busy board status =
+    div [ class "screen" ]
+        [ div [ classList [ ( "board", True ), ( "board-busy", busy ) ] ] [ board ]
+        , div [ class "status" ] status
         ]
 
 
-viewRequestError : Request -> List (Html msg)
-viewRequestError request =
-    case request of
-        Failed message ->
-            [ div [ class "alert alert-danger text-center", attribute "role" "alert" ] [ text message ] ]
+viewError : Maybe String -> List (Html msg)
+viewError error =
+    case error of
+        Just message ->
+            [ div [ class "error", attribute "role" "alert" ] [ text message ] ]
 
-        _ ->
+        Nothing ->
             []
 
 
-lead : String -> String -> Html msg
-lead classes content =
-    p [ class ("lead text-center " ++ classes) ] [ text content ]
+{-| The time, or "Ready" before the game starts, and the number of bombs left.
+-}
+viewHud : String -> String -> Html msg
+viewHud time bombs =
+    div [ class "hud" ]
+        [ span [ class "hud-time" ] [ text time ]
+        , span [ class "hud-bombs" ] [ text bombs ]
+        ]
 
 
 viewDifficultyChooser : Html Msg
 viewDifficultyChooser =
     let
-        difficulty classes label params =
-            button [ type_ "button", class ("btn btn-lg mt-1 " ++ classes), onClick (Configure params) ]
+        difficulty color label params =
+            button [ type_ "button", class ("button button-large " ++ color), onClick (Configure params) ]
                 [ text label ]
     in
-    div [ class "d-flex justify-content-center flex-wrap mt-5" ]
-        [ difficulty "btn-info me-2" "Piece of cake" { width = 5, height = 5, numberOfBombs = 3 }
-        , difficulty "btn-success me-2" "Beginner" { width = 9, height = 9, numberOfBombs = 10 }
-        , difficulty "btn-warning me-2" "Intermediate" { width = 16, height = 16, numberOfBombs = 40 }
-        , difficulty "btn-danger" "Expert" { width = 30, height = 16, numberOfBombs = 99 }
+    div [ class "difficulties" ]
+        [ difficulty "button-cyan" "Piece of cake" { width = 5, height = 5, numberOfBombs = 3 }
+        , difficulty "button-green" "Beginner" { width = 9, height = 9, numberOfBombs = 10 }
+        , difficulty "button-yellow" "Intermediate" { width = 16, height = 16, numberOfBombs = 40 }
+        , difficulty "button-pink" "Expert" { width = 30, height = 16, numberOfBombs = 99 }
         ]
 
 
+viewPreviousGames : PreviousGames -> Html msg
+viewPreviousGames previousGames =
+    case Loader.result previousGames of
+        Nothing ->
+            Loader.view "Loading previous games"
+
+        Just (Ok loaded) ->
+            if List.isEmpty loaded.games then
+                text ""
+
+            else
+                PreviousGame.view loaded
+
+        Just (Err _) ->
+            div [ class "error", attribute "role" "alert" ] [ text "The previous games could not be loaded." ]
+
+
 {-| Renders every cell of the board with the given function. Clicking a cell
-uncovers it, and right-clicking it toggles its flag.
+uncovers it, and right-clicking it toggles its flag. The stylesheet sizes the
+cells for the board to fit the screen, according to its number of columns and
+rows.
 -}
 viewBoard : Params -> (Position -> Html Msg) -> Html Msg
 viewBoard params viewContent =
-    table [ id "game", class "mt-5" ]
+    table
+        [ id "game"
+
+        -- Custom properties can only be set through the attribute: the `style`
+        -- function silently ignores them.
+        , attribute "style" ("--columns: " ++ String.fromInt params.width ++ "; --rows: " ++ String.fromInt params.height)
+        ]
         [ tbody []
             (List.range 1 params.height
                 |> List.map
@@ -465,7 +626,8 @@ viewCell board position =
             div [ class "unknown" ] []
 
         Revealed bombs ->
-            div [ class "uncovered" ] [ text (String.fromInt bombs) ]
+            -- The number's color depends on it.
+            div [ class "uncovered", attribute "data-bombs" (String.fromInt bombs) ] [ text (String.fromInt bombs) ]
 
 
 viewBomb : Outcome -> Html msg

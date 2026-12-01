@@ -115,7 +115,6 @@ test('a player loses a game, and finds it among the previous games', async ({
     page.getByRole('button', { name: 'Beginner', exact: true })
   ).toBeVisible();
 
-  await page.reload();
   await expect(
     previousGame(
       page,

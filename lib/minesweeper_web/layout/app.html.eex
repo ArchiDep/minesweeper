@@ -8,13 +8,11 @@
     <link rel="stylesheet" href="<%= ~p"/css/app.css" %>" />
   </head>
   <body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-      <div class="container-fluid">
-        <a class="navbar-brand" href="/">Minesweeper</a>
-      </div>
-    </nav>
+    <header class="site-header">
+      <a class="logo" href="/">Minesweeper</a>
+    </header>
 
-    <main>
+    <main class="site-main">
       <%= @inner_content %>
     </main>
 
