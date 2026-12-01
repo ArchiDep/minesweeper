@@ -1,0 +1,14 @@
+# https://docs.docker.com/build/concepts/context/#dockerignore-files
+.env
+.git
+/_build/
+/assets/elm-stuff/
+/assets/node_modules/
+/blob-report/
+/config/local.exs
+/cover/
+/deps/
+/node_modules/
+/playwright-report/
+/priv/static/
+/test-results/

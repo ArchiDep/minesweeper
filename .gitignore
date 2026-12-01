@@ -1,4 +1,5 @@
 # https://git-scm.com/docs/gitignore
+/.env
 /assets/elm-stuff/
 /assets/node_modules/
 /_build/
@@ -9,5 +10,8 @@
 /.elixir_ls
 /erl_crash.dump
 /.fetch
+/blob-report/
 /node_modules
+/playwright-report/
 /priv/static/
+/test-results/

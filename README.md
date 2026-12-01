@@ -19,6 +19,8 @@ compiles to JavaScript.
 - [Updating](#updating)
 - [Configuration](#configuration)
   - [Environment variables](#environment-variables)
+- [Run the application with Docker Compose](#run-the-application-with-docker-compose)
+- [Run the end-to-end tests](#run-the-end-to-end-tests)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
@@ -227,6 +229,8 @@ $> MINESWEEPER_HTTP_PORT=3001 _build/prod/rel/minesweeper/bin/minesweeper start
 > $> /path/to/minesweeper/_build/prod/rel/minesweeper/bin/minesweeper start
 > ```
 
+The release applies any pending database migrations when it starts.
+
 
 
 ## Updating
@@ -276,7 +280,72 @@ corresponding parameters from the configuration file.
 
 
 
+## Run the application with Docker Compose
+
+You can also run the application in production mode, with its database, using
+[Docker Compose][docker-compose]. You only need [Docker][docker] for this.
+
+* Create a `.env` file in the application's directory with a password for the
+  database and a secret key base (this file is ignored by Git):
+
+  ```bash
+  $> echo "MINESWEEPER_DATABASE_PASSWORD=$(openssl rand -hex 16)" >> .env
+  $> echo "MINESWEEPER_SECRET_KEY_BASE=$(openssl rand -hex 64)" >> .env
+  ```
+
+  > The database password is only applied when the database is first created.
+  > If you change it later, also delete the database's volume with `docker
+  > compose down --volumes` (which deletes all games).
+* Build and start the application (*this might take a while the first time*):
+
+  ```bash
+  $> docker compose up --build
+  ```
+
+Visit `http://localhost:3000` in your browser. If port 3000 is already in use,
+set `MINESWEEPER_HTTP_PORT` to another port in the `.env` file.
+
+> Once you are done, stop the containers by typing Ctrl-C.
+
+
+
+## Run the end-to-end tests
+
+The [end-to-end tests][e2e-tests] use [Playwright][playwright] to play whole
+games in Chromium, Firefox and WebKit, against the application running with
+Docker Compose. You need Node.js and Docker, and the `.env` file described in
+the previous section.
+
+* Install the dependencies and the browsers:
+
+  ```bash
+  $> npm ci
+  $> npx playwright install
+  ```
+* Run the tests:
+
+  ```bash
+  $> npm run e2e
+  ```
+
+  Playwright builds and starts the application with `docker compose up --build`
+  and stops it at the end. If the application is already running with Docker
+  Compose, the tests use it instead.
+* If a test fails, open the report, which includes a trace of each failed test:
+
+  ```bash
+  $> npm run e2e:report
+  ```
+
+> For more information, read the [tests' source code in the `e2e`
+> directory](./e2e).
+
+
+
 [automated-tests]: https://en.wikipedia.org/wiki/Test_automation
+[docker]: https://www.docker.com
+[docker-compose]: https://docs.docker.com/compose/
+[e2e-tests]: https://playwright.dev/docs/intro
 [elixir]: https://elixir-lang.org
 [elm-lang]: https://elm-lang.org
 [erlang]: https://www.erlang.org
@@ -285,5 +354,6 @@ corresponding parameters from the configuration file.
 [node]: https://nodejs.org
 [npm]: https://www.npmjs.com
 [phoenix]: https://www.phoenixframework.org
+[playwright]: https://playwright.dev
 [postgresql]: https://www.postgresql.org
 [systemd]: https://en.wikipedia.org/wiki/Systemd

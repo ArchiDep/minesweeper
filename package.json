@@ -6,14 +6,23 @@
   "scripts": {
     "build": "npm run build --workspace assets",
     "build:dev": "npm run build:dev --workspace assets",
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report",
+    "e2e:typecheck": "tsc",
     "format": "npm run format --workspace assets",
     "format:check": "npm run format:check --workspace assets",
     "watch": "npm run watch --workspace assets"
   },
-  "engines": {
-    "node": ">= 26.0.0 < 27.0.0"
-  },
   "workspaces": [
     "assets"
-  ]
+  ],
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">= 26.0.0 < 27.0.0"
+  }
 }

@@ -1,0 +1,47 @@
+# Runs the application and its database in production mode. The two secrets
+# below must be set, for example in a ".env" file next to this one (see the
+# README).
+name: minesweeper
+
+services:
+  app:
+    build:
+      context: .
+    image: archidep/minesweeper
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MINESWEEPER_DATABASE_URL: ecto://minesweeper:${MINESWEEPER_DATABASE_PASSWORD:?Set MINESWEEPER_DATABASE_PASSWORD}@db/minesweeper
+      MINESWEEPER_SECRET_KEY_BASE: ${MINESWEEPER_SECRET_KEY_BASE:?Set MINESWEEPER_SECRET_KEY_BASE}
+      MINESWEEPER_URL: http://localhost:${MINESWEEPER_HTTP_PORT:-3000}
+    networks:
+      - app
+      - db
+    ports:
+      - '${MINESWEEPER_HTTP_PORT:-3000}:3000'
+    restart: unless-stopped
+
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: minesweeper
+      POSTGRES_USER: minesweeper
+      POSTGRES_PASSWORD: ${MINESWEEPER_DATABASE_PASSWORD:?Set MINESWEEPER_DATABASE_PASSWORD}
+    healthcheck:
+      test: ['CMD', 'pg_isready', '--username', 'minesweeper', '--dbname', 'minesweeper']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    networks:
+      - db
+    restart: unless-stopped
+    volumes:
+      - db-data:/var/lib/postgresql
+
+networks:
+  app:
+  db:
+
+volumes:
+  db-data:
