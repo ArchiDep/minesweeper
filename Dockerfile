@@ -69,13 +69,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates libncurses6 libstdc++6 openssl && \
     rm -rf /var/lib/apt/lists/*
 
-# RELEASE_DISTRIBUTION=none keeps the release from starting the Erlang port
-# mapper (epmd), which is not needed. RELEASE_TMP moves the files the release
-# writes at startup out of its own directory, which the application cannot
-# write to.
-ENV LANG=C.UTF-8 \
-    RELEASE_DISTRIBUTION=none \
-    RELEASE_TMP=/tmp
+ENV LANG=C.UTF-8
 
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin minesweeper
 
