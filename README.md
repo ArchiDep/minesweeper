@@ -119,12 +119,6 @@ Additionally, to compile the backend and frontend, you will need:
   > which case the environment variables specified at runtime will always
   > override the corresponding settings in the configuration file.
 
-- Migrate the production database:
-
-  ```bash
-  $> mix ecto.migrate
-  ```
-
 ## Run the automated tests
 
 Follow these instructions to execute the project's [automated test
@@ -144,13 +138,7 @@ suite][automated-tests]:
   $> MIX_ENV=test mix compile
   ```
 
-- Migrate the test database:
-
-  ```bash
-  $> MIX_ENV=test mix ecto.migrate
-  ```
-
-- Run the automated tests:
+- Run the automated tests, which also migrate the test database:
 
   ```bash
   $> MIX_ENV=test mix test
@@ -171,8 +159,16 @@ $> npm test
 
 ## Run the application in development mode
 
-You can run the application in development mode (with live reload) using the
-following command:
+In development mode, the application does not migrate its database by itself.
+Apply the database migrations first, and again whenever you get changes that
+include new ones:
+
+```bash
+$> mix ecto.migrate
+```
+
+You can then run the application in development mode (with live reload) using
+the following command:
 
 ```bash
 $> mix phx.server
@@ -250,14 +246,12 @@ following commands in the application's directory:
 # Update backend & frontend dependencies
 $> mix do deps.get + frontend.update
 
-# Apply any pending database migrations
-$> MIX_ENV=prod mix ecto.migrate
-
 # Rebuild the frontend in production mode and reassemble the Mix release
 $> MIX_ENV=prod mix do frontend.build + phx.digest + release --overwrite
 ```
 
-You may then restart the application.
+You may then restart the application, which applies any pending database
+migrations when it starts.
 
 ## Configuration
 
