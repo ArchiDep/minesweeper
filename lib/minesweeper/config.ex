@@ -101,7 +101,7 @@ defmodule Minesweeper.Config do
 
         Set the $#{env_var} environment variable or configure the
         "#{human_path}" key of #{human_module} in config/local.exs (see sample file
-        #config/local.sample.exs)
+        config/local.sample.exs)
         """
     end
   end
