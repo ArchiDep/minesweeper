@@ -2,7 +2,7 @@ defmodule Minesweeper.ApplicationTest do
   use ExUnit.Case
 
   test "start the application and log its limits" do
-    :ok = Application.stop(:minesweeper)
+    ExUnit.CaptureLog.capture_log(fn -> :ok = Application.stop(:minesweeper) end)
 
     logs = ExUnit.CaptureLog.capture_log(fn -> :ok = Application.start(:minesweeper) end)
 
