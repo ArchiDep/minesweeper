@@ -5,8 +5,8 @@ with the [Phoenix web framework][phoenix] written in [Elixir][elixir]. The
 frontend has been developed in [Elm][elm-lang], a functional language that
 compiles to JavaScript.
 
-[![build](https://github.com/MediaComem/minesweeper/actions/workflows/build.yml/badge.svg)](https://github.com/MediaComem/minesweeper/actions/workflows/build.yml)
-[![license](https://img.shields.io/github/license/MediaComem/minesweeper)](https://opensource.org/licenses/MIT)
+[![build](https://github.com/ArchiDep/minesweeper/actions/workflows/build.yml/badge.svg)](https://github.com/ArchiDep/minesweeper/actions/workflows/build.yml)
+[![license](https://img.shields.io/github/license/ArchiDep/minesweeper)](https://opensource.org/licenses/MIT)
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -62,7 +62,7 @@ Additionally, to compile the backend and frontend, you will need:
 - Clone the repository:
 
   ```bash
-  $> git clone https://github.com/MediaComem/minesweeper.git
+  $> git clone https://github.com/ArchiDep/minesweeper.git
   ```
 
 - Download dependencies:
