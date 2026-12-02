@@ -29,10 +29,8 @@ config :minesweeper, MinesweeperWeb.Endpoint,
   pubsub_server: Minesweeper.PubSub,
   render_errors: [view: MinesweeperWeb.Errors.ErrorsView, accepts: ~w(html json), layout: false],
   server: true,
-  url: [
-    host: "localhost",
-    port: 3000
-  ]
+  # Without a port, the URL uses the port the endpoint listens on.
+  url: [host: "localhost"]
 
 # Configures Elixir's Logger.
 config :logger, :default_formatter,
