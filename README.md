@@ -188,19 +188,11 @@ the application running.
   $> MIX_ENV=prod mix release
   ```
 
-You can run the production manually by executing the following command from the
-repository:
+The release can be run by executing the following command, as long as the proper
+configuration is provided (see the [Configuration](#configuration) section):
 
 ```bash
-_build/prod/rel/minesweeper/bin/minesweeper start
-```
-
-Again, if port 3000 is already in use, you can use the `http.port` parameter in
-the local configuration file or the `$MINESWEEPER_HTTP_PORT` environment
-variable to switch to another port, for example:
-
-```bash
-$> MINESWEEPER_HTTP_PORT=3001 _build/prod/rel/minesweeper/bin/minesweeper start
+$> _build/prod/rel/minesweeper/bin/minesweeper start
 ```
 
 > To run the application with a process manager like [systemd][systemd], you can
