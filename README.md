@@ -84,40 +84,15 @@ Additionally, to compile the backend and frontend, you will need:
   $> mix frontend.install
   ```
 
-- Configure the application. **You can do this in one of two ways:**
-  - Set any of the [documented environment variables](#environment-variables),
-    for example:
+- Generate a secret key base for the application:
 
-    ```bash
-    export MINESWEEPER_DATABASE_URL="ecto://minesweeper:mysecretpassword@localhost:5432/minesweeper"
-    export MINESWEEPER_HTTP_PORT=3000
-    export MINESWEEPER_SECRET_KEY_BASE="mysecretkey"
-    ```
+  ```bash
+  $> mix phx.gen.secret
+  ```
 
-  - Create a local configuration file based on the provided sample:
+  Copy it for the configuration.
 
-    ```bash
-    cp config/local.sample.exs config/local.exs
-    ```
-
-    Edit `config/local.exs` with your favorite editor:
-
-    ```bash
-    nano config/local.exs
-    vim config/local.exs
-    ```
-
-    Read the instructions contained in the file and fill in the database
-    connection URL and web endpoint settings.
-
-    > The `config/local.exs` file will be ignored by Git.
-    >
-    > Configuration parameters provided this way will be bundled in the
-    > compiled production release.
-
-  > You can use both the local configuration file and environment variables, in
-  > which case the environment variables specified at runtime will always
-  > override the corresponding settings in the configuration file.
+- [Configure the application](#configuration).
 
 ## Run the automated tests
 
@@ -257,14 +232,14 @@ migrations when it starts.
 
 You can configure the application in two ways:
 
-- Either create a `config/local.exs` file in the application's directory (see
-  the `config/local.sample.exs` sample file).
-- Or use the environment variables documented below.
+- Either use the environment variables documented below (best for production).
+- Or create a `config/local.exs` file in the application's directory (see the
+  `config/local.sample.exs` sample file).
 
-You may also use both. The parameters in the local configuration file are
-bundled in the compiled production release. Note that the environment variables,
-if present at runtime, will always take precedence and override the
-corresponding parameters from the configuration file.
+> The parameters in the local configuration file are bundled in the compiled
+> production release. Note that the environment variables, if present at
+> runtime, will always take precedence and override the corresponding parameters
+> from the configuration file.
 
 ### Environment variables
 
@@ -277,9 +252,6 @@ corresponding parameters from the configuration file.
 | `MINESWEEPER_MAX_COMPLETED_GAMES`            | `20`                                       | The number of won or lost games that are kept. Older ones are deleted when a game ends.                  |
 | `MINESWEEPER_MAX_GAME_DURATION`              | `3600`                                     | The number of seconds after which a game expires. It can then no longer be played, and is deleted.       |
 | `MINESWEEPER_MAX_ONGOING_GAMES`              | `100`                                      | The number of games that can be played at the same time. No new game can be started beyond that.         |
-
-> You can generate a strong secret key base by running the `mix phx.gen.secret`
-> command in the project's directory.
 
 ## Run the application with Docker Compose
 
